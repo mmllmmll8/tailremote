@@ -211,43 +211,61 @@ export function installClipboard({
     return `image:${type}:${blob.size}:${hex}`;
   }
 
-  async function readLocalClipboard() {
-    if (!navigator.clipboard) return null;
-    try {
-      if (navigator.clipboard.read) {
-        const items = await navigator.clipboard.read();
-        for (const item of items) {
-          const imgType =
-            item.types.find((type) => type === 'image/png') ||
-            item.types.find((type) => type === 'image/jpeg') ||
-            item.types.find((type) => type.startsWith('image/'));
-          if (imgType) {
-            const blob = await item.getType(imgType);
-            const ext = mimeToExt(imgType);
-            const file = new File([blob], `clipboard-${Date.now()}.${ext}`, { type: imgType });
-            return { kind: 'files', files: [file], sig: await imageSig(blob, imgType) };
-          }
-        }
-        for (const item of items) {
-          if (item.types.includes('text/html')) {
-            const html = await (await item.getType('text/html')).text();
-            let text = '';
-            if (item.types.includes('text/plain')) {
-              text = await (await item.getType('text/plain')).text();
-            } else if (navigator.clipboard.readText) {
-              try { text = await navigator.clipboard.readText(); } catch {}
-            }
-            if (html && (hasHtmlMedia(html) || !text)) {
-              return { kind: 'html', html, text, sig: htmlSig(html, text) };
+  async function readLocalClipboard(signal, timeoutMs = 1500) {
+    if (!navigator.clipboard || signal?.aborted) return null;
+    const readWork = (async () => {
+      try {
+        if (navigator.clipboard.read) {
+          const items = await navigator.clipboard.read();
+          for (const item of items) {
+            const imgType =
+              item.types.find((type) => type === 'image/png') ||
+              item.types.find((type) => type === 'image/jpeg') ||
+              item.types.find((type) => type.startsWith('image/'));
+            if (imgType) {
+              const blob = await item.getType(imgType);
+              const ext = mimeToExt(imgType);
+              const file = new File([blob], `clipboard-${Date.now()}.${ext}`, { type: imgType });
+              return { kind: 'files', files: [file], sig: await imageSig(blob, imgType) };
             }
           }
+          for (const item of items) {
+            if (item.types.includes('text/html')) {
+              const html = await (await item.getType('text/html')).text();
+              let text = '';
+              if (item.types.includes('text/plain')) {
+                text = await (await item.getType('text/plain')).text();
+              } else if (navigator.clipboard.readText) {
+                try { text = await navigator.clipboard.readText(); } catch {}
+              }
+              if (html && (hasHtmlMedia(html) || !text)) {
+                return { kind: 'html', html, text, sig: htmlSig(html, text) };
+              }
+            }
+          }
         }
+        const text = await navigator.clipboard.readText();
+        if (text) return { kind: 'text', text, sig: textSig(text) };
+        return { kind: 'empty', sig: '' };
+      } catch {
+        return null;
       }
-      const text = await navigator.clipboard.readText();
-      if (text) return { kind: 'text', text, sig: textSig(text) };
-      return { kind: 'empty', sig: '' };
-    } catch {
-      return null;
+    })();
+    if (!(timeoutMs > 0) && !signal) return readWork;
+    let timer = null;
+    let onAbort = null;
+    try {
+      return await Promise.race([
+        readWork,
+        new Promise((resolve) => {
+          onAbort = () => resolve(null);
+          signal?.addEventListener('abort', onAbort, { once: true });
+          if (timeoutMs > 0) timer = setTimeout(() => resolve(null), timeoutMs);
+        }),
+      ]);
+    } finally {
+      if (timer) clearTimeout(timer);
+      if (onAbort) signal?.removeEventListener('abort', onAbort);
     }
   }
 
@@ -351,7 +369,7 @@ export function installClipboard({
         local = { kind: 'empty', sig: '' };
       }
     } else {
-      local = await readLocalClipboard();
+      local = await readLocalClipboard(signal, 1500);
     }
     if (signal?.aborted || activeSessionKey() !== sessKey) return false;
     if (local === null) {

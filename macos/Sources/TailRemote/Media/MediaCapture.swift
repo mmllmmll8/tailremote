@@ -163,8 +163,8 @@ final class MediaCapture: NSObject, SCStreamOutput, SCStreamDelegate {
     private func postStopQuietDelayMsLocked() -> Int {
         let frameMs = activeFrameIntervalMsLocked()
         return lastFrameWasMotion
-            ? max(Self.initialDropRetryDelayMs, frameMs * 2 + 12)
-            : Self.initialDropRetryDelayMs
+            ? max(120, frameMs * 3 + 20)
+            : max(Self.initialDropRetryDelayMs, 100)
     }
 
     func noteFrameDropped() {
@@ -241,9 +241,13 @@ final class MediaCapture: NSObject, SCStreamOutput, SCStreamDelegate {
                 return
             }
             self.settleFramesRemaining -= 1
-            self.inPostStopPhase = true
-            self.transport.setPostStopSettle(true)
-            self.pushFrameLocked(image, timestampNs: Self.monotonicHostNs(), forceKeyFrame: false)
+            let nowNs = Self.monotonicHostNs()
+            let quietMs = self.postStopQuietDelayMsLocked()
+            if self.inPostStopPhase || (nowNs - self.lastContentHostNs) >= Int64(quietMs) * 1_000_000 {
+                self.inPostStopPhase = true
+                self.transport.setPostStopSettle(true)
+            }
+            self.pushFrameLocked(image, timestampNs: nowNs, forceKeyFrame: false)
             if self.settleFramesRemaining > 0 {
                 self.scheduleNextSettleLocked()
             }

@@ -374,6 +374,20 @@ enum SettingsStore {
         }
     }
 
+    static func loadRemoteMicDeviceUID(from url: URL = defaultURL) -> String? {
+        readDictionary(from: url)["remoteMicDeviceUID"] as? String
+    }
+
+    static func saveRemoteMicDeviceUID(_ uid: String?, to url: URL = defaultURL) throws {
+        try update(at: url) { root in
+            if let uid, !uid.isEmpty {
+                root["remoteMicDeviceUID"] = uid
+            } else {
+                root.removeValue(forKey: "remoteMicDeviceUID")
+            }
+        }
+    }
+
     static func update(at url: URL = defaultURL, _ mutate: (inout [String: Any]) -> Void) throws {
         lock.lock()
         defer { lock.unlock() }

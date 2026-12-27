@@ -5,6 +5,7 @@ import { installDisplaySwitcher } from './display-switcher.js';
 import { initLanguage, onLanguageChange, t } from './i18n.js';
 import { createZoom, createDesktopView } from './zoom.js';
 import { installInput } from './input.js';
+import { installMic } from './mic.js';
 import { installTransfer } from './transfer.js';
 import { installMobileUI } from './mobile-ui.js';
 import { installPanels } from './panels.js';
@@ -65,7 +66,7 @@ function startViewer() {
   const stage = $('stage');
   const toolbar = $('toolbar');
   const panel = $('panel');
-  let host, display, prefs, input, panels, transfer, displaySwitcher, session, overlay;
+  let host, display, prefs, input, mic, panels, transfer, displaySwitcher, session, overlay;
   let hideTimer;
   let viewerHz = 60;
   let selectionGeneration = 0;
@@ -294,6 +295,9 @@ function startViewer() {
     if (!hasPlayedFirstFrame || toolbarPinned || panel.open || !$('connection').hidden) return;
     toolbar.classList.add('collapsed');
     $('revealBar').classList.add('visible');
+    if (toolbar.contains(document.activeElement)) {
+      restoreStageFocus(document.activeElement);
+    }
   }
   function scheduleHide(delay = 2400) {
     clearTimeout(hideTimer);
@@ -340,6 +344,29 @@ function startViewer() {
       next ??= host.displays.find((d) => d.primary) || host.displays[0];
       if (!host.screenRecording && host.platform === 'macos')
         throw new Error(t('conn.needScreenPerm'));
+      if (host.platform === 'macos' && host.virtualDisplays !== false && !phoneViewer && (!routeID || routeID === 'virtual')) {
+        const target = viewerMatchTarget('macos', { virtual: true });
+        const existingVirtual = host.displays.find((d) => d.isVirtual);
+        if (existingVirtual) {
+          next = existingVirtual;
+        } else if (target.width > 0 && target.height > 0) {
+          const alreadyMatched =
+            next &&
+            next.width === target.width &&
+            next.height === target.height &&
+            (next.pixelWidth > next.width) === target.hiDPI;
+          if (!alreadyMatched) {
+            try {
+              const created = await api('/api/displays', 'POST', { ...target, temporary: true });
+              if (!isSelectionCurrent(generation)) return;
+              next = created;
+              host = { ...host, displays: [created] };
+            } catch {
+              // Fall back to the existing display if temporary virtual creation fails.
+            }
+          }
+        }
+      }
       if (!next) {
         overlay.showConnection(t('conn.noDisplay'), true);
         $('addVirtualButton').hidden = host.virtualDisplays === false;
@@ -514,6 +541,7 @@ function startViewer() {
     onDisplayChange: createDisplayConfigHandler,
     getInput: () => input,
     getTransfer: () => transfer,
+    onSessionEnd: () => mic?.stop(false),
   });
   overlay = initOverlay({
     getHost,
@@ -525,9 +553,9 @@ function startViewer() {
     load,
   });
 
-  $('revealBar').onclick = (e) => {
+  $('revealBar').onclick = () => {
     reveal();
-    if (e?.detail > 0) restoreStageFocus($('revealBar'));
+    restoreStageFocus($('revealBar'));
   };
   $('switchDirection').onclick = () => session.connect(true);
   $('keepDirection').onclick = () => overlay.showConnection(t('conn.kept'), true);
@@ -588,6 +616,13 @@ function startViewer() {
     getCurrent,
     getDisplay,
     getHostName: () => host?.name || 'host',
+    restoreStageFocus,
+  });
+  mic = installMic({
+    button: $('mic'),
+    getCurrent,
+    getHost,
+    showToast: (msg, ms) => transfer.showToast(msg, ms),
     restoreStageFocus,
   });
   input = installInput({
@@ -664,11 +699,13 @@ function startViewer() {
     save,
     closePanel: panels.closePanel,
     restoreStageFocus,
+    collapseToolbar: collapse,
   });
 
   window.addEventListener('popstate', load);
   window.addEventListener('pagehide', () => {
     beginSelection();
+    mic?.stop(true);
     session.retireOnPageHide();
   });
   window.addEventListener('pageshow', (event) => {
@@ -682,6 +719,7 @@ function startViewer() {
     displaySwitcher?.refresh();
     refreshBadges();
     if (prefs) refreshSound();
+    mic?.refresh();
     refreshPin();
     const activeFS = Boolean(document.fullscreenElement);
     setLabel('full', activeFS ? t('toolbar.exitFullscreen') : t('toolbar.fullscreen'));

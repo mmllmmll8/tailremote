@@ -590,6 +590,19 @@ export function installPanels({
       segmentedField(details, t('panel.swapCtrlCmd'), [['off', t('panel.off')], ['on', t('panel.on')]],
         getSwapCtrlCmd?.() ? 'on' : 'off', (v) => setSwapCtrlCmd?.(v === 'on'));
     }
+    const micInfo = getHost()?.mic;
+    if (micInfo && Array.isArray(micInfo.devices) && micInfo.devices.length > 0) {
+      const micChoices = [['auto', t('panel.micAuto')], ...micInfo.devices.map((d) => [d.uid, d.name])];
+      selectField(details, t('panel.micDevice'), micChoices, micInfo.selected || 'auto', async (uid) => {
+        try {
+          const nextMic = await api('/api/mic', 'POST', { deviceUid: uid });
+          const curHost = getHost();
+          if (curHost) setHost({ ...curHost, mic: nextMic });
+        } catch (error) {
+          showToast?.(error?.message || t('mic.failed'), 4000);
+        }
+      });
+    }
     const readings = el('dl', null, 'readings');
     function reading(label) {
       const value = el('dd', 'Waiting for media…');

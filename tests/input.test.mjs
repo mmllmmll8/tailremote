@@ -797,3 +797,43 @@ test('swapCtrlCmd swaps Control and Meta on cross-OS desktop only, keeps Alt and
     assert.deepEqual(winToMac.sent.filter((e) => e.type === 'key').map((e) => [e.action, e.code, e.modifiers]), [['down', 'MetaLeft', 8], ['down', 'KeyV', 8]]);
   } finally { if (prevNav) Object.defineProperty(globalThis, 'navigator', prevNav); else delete globalThis.navigator; }
 });
+
+test('iPad Magic Keyboard empty event.code falls back to key/keyCode and reclaims button focus', () => {
+  const { stage, sent, dispatchKey, dispatchWindow } = createStageHarness();
+
+  // Empty event.code with key/keyCode (iPadOS WebKit Magic Keyboard edge case)
+  dispatchKey('keydown', { code: '', key: 'a', keyCode: 65 });
+  dispatchKey('keyup', { code: '', key: 'a', keyCode: 65 });
+  dispatchKey('keydown', { code: 'Unidentified', key: 'Enter', keyCode: 13 });
+  dispatchKey('keyup', { code: 'Unidentified', key: 'Enter', keyCode: 13 });
+  assert.deepEqual(sent.map((e) => [e.action, e.code]), [
+    ['down', 'KeyA'],
+    ['up', 'KeyA'],
+    ['down', 'Enter'],
+    ['up', 'Enter'],
+  ]);
+
+  // Focus stranded on a UI button still forwards hardware typing and reclaims focus onto stage
+  sent.length = 0;
+  const fakeButton = { tagName: 'BUTTON', isContentEditable: false };
+  globalThis.document.activeElement = fakeButton;
+  let stageFocused = false;
+  stage.focus = () => {
+    stageFocused = true;
+    globalThis.document.activeElement = stage;
+  };
+  dispatchWindow('keydown', { code: 'KeyK', key: 'k', target: fakeButton });
+  dispatchWindow('keyup', { code: 'KeyK', key: 'k', target: fakeButton });
+  assert.equal(stageFocused, true);
+  assert.deepEqual(sent.map((e) => [e.action, e.code]), [
+    ['down', 'KeyK'],
+    ['up', 'KeyK'],
+  ]);
+
+  // Focus inside an actual text input is NOT hijacked
+  sent.length = 0;
+  const fakeInput = { tagName: 'INPUT', isContentEditable: false };
+  globalThis.document.activeElement = fakeInput;
+  dispatchWindow('keydown', { code: 'KeyZ', key: 'z', target: fakeInput });
+  assert.equal(sent.length, 0);
+});

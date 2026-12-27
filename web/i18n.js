@@ -80,6 +80,18 @@ const EN_DICT = {
   "toolbar.sound": "Sound",
   "toolbar.mute": "Mute remote sound",
   "toolbar.unmute": "Unmute remote sound",
+  "toolbar.mic": "Mic",
+  "toolbar.micOn": "Send microphone to Mac",
+  "toolbar.micOff": "Stop sending microphone",
+  "mic.needHttps": "Microphone requires HTTPS (open via your *.ts.net URL).",
+  "mic.permissionDenied": "Microphone permission denied in browser.",
+  "mic.noVirtualDevice": "No virtual microphone device found on this Mac.",
+  "mic.unavailable": "Microphone audio is unavailable in this browser.",
+  "mic.failed": "Failed to start remote microphone.",
+  "mic.started": "Microphone streaming to Mac.",
+  "mic.startedOn": "Microphone → {device}",
+  "panel.micDevice": "Mic output",
+  "panel.micAuto": "Auto (recommended)",
   "toolbar.mouse": "Mouse",
   "toolbar.mouseAria": "Toggle mouse buttons",
   "toolbar.keys": "Keys",
@@ -315,9 +327,41 @@ if (currentLang !== 'en') {
   if (cached) packs[currentLang] = cached;
 }
 
+const LOCAL_MIC_PACKS = {
+  'zh-Hans': {
+    'toolbar.mic': '麦克风',
+    'toolbar.micOn': '开启远程麦克风（传至 Mac）',
+    'toolbar.micOff': '关闭远程麦克风',
+    'mic.needHttps': '麦克风需要 HTTPS 环境（请通过 *.ts.net 地址访问）。',
+    'mic.permissionDenied': '浏览器未授予麦克风权限。',
+    'mic.noVirtualDevice': '这台 Mac 未检测到可用的虚拟麦克风设备。',
+    'mic.unavailable': '当前浏览器不支持麦克风采集。',
+    'mic.failed': '远程麦克风启动失败。',
+    'mic.started': '已开启远程麦克风。',
+    'mic.startedOn': '麦克风已直通 → {device}',
+    'panel.micDevice': '麦克风输出',
+    'panel.micAuto': '自动（推荐）',
+  },
+  'zh-Hant': {
+    'toolbar.mic': '麥克風',
+    'toolbar.micOn': '開啟遠端麥克風（傳至 Mac）',
+    'toolbar.micOff': '關閉遠端麥克風',
+    'mic.needHttps': '麥克風需要 HTTPS 環境（請透過 *.ts.net 位址存取）。',
+    'mic.permissionDenied': '瀏覽器未授予麥克風權限。',
+    'mic.noVirtualDevice': '這台 Mac 未偵測到可用的虛擬麥克風裝置。',
+    'mic.unavailable': '目前瀏覽器不支援麥克風擷取。',
+    'mic.failed': '遠端麥克風啟動失敗。',
+    'mic.started': '已開啟遠端麥克風。',
+    'mic.startedOn': '麥克風已直通 → {device}',
+    'panel.micDevice': '麥克風輸出',
+    'panel.micAuto': '自動（建議）',
+  },
+};
+
 export function t(key, vars) {
   const table = packs[currentLang];
-  let text = (table && table[key]) ?? (Object.prototype.hasOwnProperty.call(EN_DICT, key) ? EN_DICT[key] : key);
+  const localTable = LOCAL_MIC_PACKS[currentLang];
+  let text = (table && table[key]) ?? (localTable && localTable[key]) ?? (Object.prototype.hasOwnProperty.call(EN_DICT, key) ? EN_DICT[key] : key);
   if (vars) {
     for (const [k, v] of Object.entries(vars)) {
       text = text.replaceAll('{' + k + '}', String(v));

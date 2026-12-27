@@ -18,9 +18,10 @@ export function installMobileUI({
   save,
   closePanel,
   restoreStageFocus,
+  collapseToolbar,
 }) {
   const mouseDock = $('mouseDock');
-  const dockKeyboard = $('dockKeyboard');
+  const keyboardButton = $('keyboardButton');
   const mouseButton = $('mouseButton');
   const keyBar = $('keyBar');
   const softKeyboard = $('softKeyboard');
@@ -43,7 +44,6 @@ export function installMobileUI({
   function refreshTouchMode() {
     if (!touchViewer) {
       mouseDock.hidden = true;
-      if (dockKeyboard) dockKeyboard.hidden = true;
       return;
     }
     const prefs = getPrefs();
@@ -56,12 +56,7 @@ export function installMobileUI({
     }
     setDockHidden(mouseDock, !mouseOn || kbOpen);
     mouseDock.hidden = false;
-    if (dockKeyboard) {
-      setClass(dockKeyboard, 'dock-solo', !mouseOn);
-      setDockHidden(dockKeyboard, kbOpen);
-      dockKeyboard.setAttribute('aria-pressed', String(kbOpen));
-      dockKeyboard.hidden = false;
-    }
+    keyboardButton?.setAttribute('aria-pressed', String(kbOpen));
     mouseButton.setAttribute('aria-pressed', String(mouseOn));
     if (mouseOn) input.showCursor();
     else input.syncCursor();
@@ -421,16 +416,24 @@ export function installMobileUI({
     refreshTouchMode();
   });
 
+  let kbOpenBeforePress = false;
   const toggleSoftKeyboard = () => {
     closePanel();
-    if (input.isSoftKeyboardOpen()) {
+    const shouldClose = kbOpenBeforePress || input.isSoftKeyboardOpen();
+    kbOpenBeforePress = false;
+    if (shouldClose) {
       input.closeSoftKeyboard();
+      restoreStageFocus?.(keyboardButton);
     } else {
+      collapseToolbar?.();
       input.openSoftKeyboard();
     }
   };
-  if (dockKeyboard) {
-    dockKeyboard.onclick = (e) => {
+  if (keyboardButton) {
+    keyboardButton.addEventListener('pointerdown', () => {
+      kbOpenBeforePress = input.isSoftKeyboardOpen() || !keyBar.hidden;
+    });
+    keyboardButton.onclick = (e) => {
       e.stopPropagation();
       toggleSoftKeyboard();
     };

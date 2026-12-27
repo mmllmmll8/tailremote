@@ -30,14 +30,17 @@ final class AppUpdater {
     private let makeSessionConfiguration: () -> URLSessionConfiguration
     private let executableURLProvider: @Sendable () -> URL?
     private let cachedInitialVersion: String?
+    let updatesDisabled: Bool
 
     init(
         makeSessionConfiguration: @escaping () -> URLSessionConfiguration = { .ephemeral },
-        executableURLProvider: @escaping @Sendable () -> URL? = { InstalledAppBundle.currentProcessExecutableURL() }
+        executableURLProvider: @escaping @Sendable () -> URL? = { InstalledAppBundle.currentProcessExecutableURL() },
+        updatesDisabled: Bool = (Bundle.main.object(forInfoDictionaryKey: "TailRemoteDisableUpdates") as? Bool) ?? false
     ) {
         self.makeSessionConfiguration = makeSessionConfiguration
         self.executableURLProvider = executableURLProvider
         self.cachedInitialVersion = InstalledAppBundle.resolve(executableURL: executableURLProvider())?.version
+        self.updatesDisabled = updatesDisabled
     }
 
     func remoteStatusPayload() -> [String: Any] {
@@ -63,6 +66,7 @@ final class AppUpdater {
 
     @discardableResult
     func installAvailableForRemote() -> Bool {
+        guard !updatesDisabled else { return false }
         switch state {
         case .downloading, .verifying, .installing: return true
         case .available(let release): install(release: release)
@@ -102,6 +106,7 @@ final class AppUpdater {
     }
 
     func startAutomaticChecks() {
+        guard !updatesDisabled else { return }
         guard periodicTimer == nil else { return }
         let timer = DispatchSource.makeTimerSource(queue: .main)
         timer.schedule(deadline: .now() + .seconds(6), repeating: .seconds(24 * 60 * 60), leeway: .seconds(60))
@@ -113,6 +118,7 @@ final class AppUpdater {
     }
 
     func checkIfStale(minInterval: TimeInterval = 30 * 60) {
+        guard !updatesDisabled else { return }
         guard Date().timeIntervalSince(lastCheckedAt) >= minInterval else { return }
         checkForUpdates(manual: false)
     }
@@ -122,6 +128,18 @@ final class AppUpdater {
         showAlerts: Bool = true,
         completion: (@MainActor (String?) -> Void)? = nil
     ) {
+        if updatesDisabled {
+            lastAvailableRelease = nil
+            state = .idle
+            if manual && showAlerts {
+                showInfoAlert(
+                    title: "已禁用自动更新",
+                    body: "当前 TailRemote \(currentVersion) 为自定义构建（含远程麦克风与防卡死修复），已关闭更新检查以避免覆盖当前版本。"
+                )
+            }
+            completion?(nil)
+            return
+        }
         switch state {
         case .checking, .downloading, .verifying, .installing:
             completion?(nil)
@@ -234,6 +252,11 @@ final class AppUpdater {
     }
 
     func retryInstall() {
+        guard !updatesDisabled else {
+            lastAvailableRelease = nil
+            state = .idle
+            return
+        }
         switch state {
         case .checking, .downloading, .verifying, .installing:
             return

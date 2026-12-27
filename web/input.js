@@ -368,10 +368,10 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
   stage.addEventListener('mousedown', (event) => {
     reconcileButtons(event);
     if (event.button === 3 || event.button === 4) event.preventDefault();
+    if (document.activeElement !== stage) stage.focus({ preventScroll: true });
     const p = pointAt(event.clientX, event.clientY);
     if (!p || !buttonBits[event.button]) return;
     event.preventDefault();
-    stage.focus({ preventScroll: true });
     state.pos = p;
     pointer('down', event.button, modifiers(event), event.detail);
   });
@@ -471,13 +471,120 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
 
   const hangulDegradedKeys = new Set(['', 'HangulMode', 'Process', 'Unidentified', 'Alt', 'AltGraph']);
   const hangulDegradedKeyCodes = new Set([21, 18, 229]);
+  const keyNameToCode = {
+    Enter: 'Enter',
+    Backspace: 'Backspace',
+    Tab: 'Tab',
+    ' ': 'Space',
+    Escape: 'Escape',
+    Esc: 'Escape',
+    Delete: 'Delete',
+    Del: 'Delete',
+    ArrowUp: 'ArrowUp',
+    ArrowDown: 'ArrowDown',
+    ArrowLeft: 'ArrowLeft',
+    ArrowRight: 'ArrowRight',
+    Home: 'Home',
+    End: 'End',
+    PageUp: 'PageUp',
+    PageDown: 'PageDown',
+    CapsLock: 'CapsLock',
+    '-': 'Minus',
+    '_': 'Minus',
+    '=': 'Equal',
+    '+': 'Equal',
+    '[': 'BracketLeft',
+    '{': 'BracketLeft',
+    ']': 'BracketRight',
+    '}': 'BracketRight',
+    '\\': 'Backslash',
+    '|': 'Backslash',
+    ';': 'Semicolon',
+    ':': 'Semicolon',
+    "'": 'Quote',
+    '"': 'Quote',
+    '`': 'Backquote',
+    '~': 'Backquote',
+    ',': 'Comma',
+    '<': 'Comma',
+    '.': 'Period',
+    '>': 'Period',
+    '/': 'Slash',
+    '?': 'Slash',
+    '!': 'Digit1',
+    '@': 'Digit2',
+    '#': 'Digit3',
+    '$': 'Digit4',
+    '%': 'Digit5',
+    '^': 'Digit6',
+    '&': 'Digit7',
+    '*': 'Digit8',
+    '(': 'Digit9',
+    ')': 'Digit0',
+  };
+  const legacyKeyCodeToCode = {
+    8: 'Backspace',
+    9: 'Tab',
+    13: 'Enter',
+    16: 'ShiftLeft',
+    17: 'ControlLeft',
+    18: 'AltLeft',
+    20: 'CapsLock',
+    27: 'Escape',
+    32: 'Space',
+    33: 'PageUp',
+    34: 'PageDown',
+    35: 'End',
+    36: 'Home',
+    37: 'ArrowLeft',
+    38: 'ArrowUp',
+    39: 'ArrowRight',
+    40: 'ArrowDown',
+    46: 'Delete',
+    91: 'MetaLeft',
+    93: 'MetaRight',
+    186: 'Semicolon',
+    187: 'Equal',
+    188: 'Comma',
+    189: 'Minus',
+    190: 'Period',
+    191: 'Slash',
+    192: 'Backquote',
+    219: 'BracketLeft',
+    220: 'Backslash',
+    221: 'BracketRight',
+    222: 'Quote',
+  };
   function rawKeyCode(event) {
     return event.code && event.code !== 'Unidentified' ? event.code : '';
+  }
+  function fallbackCodeFromEvent(event) {
+    const k = event.key || '';
+    if (k.length === 1) {
+      if (/^[a-z]$/i.test(k)) return 'Key' + k.toUpperCase();
+      if (/^[0-9]$/.test(k)) return 'Digit' + k;
+    }
+    if (keyNameToCode[k]) return keyNameToCode[k];
+    if (/^F([1-9]|1[0-9]|20)$/.test(k)) return k;
+    if (k === 'Shift' || k === 'Control' || k === 'Alt' || k === 'Meta') {
+      return k + (event.location === 2 ? 'Right' : 'Left');
+    }
+    const kc = event.keyCode || 0;
+    if (kc >= 65 && kc <= 90) return 'Key' + String.fromCharCode(kc);
+    if (kc >= 48 && kc <= 57) return 'Digit' + String.fromCharCode(kc);
+    if (kc >= 112 && kc <= 131) return 'F' + (kc - 111);
+    if (legacyKeyCodeToCode[kc]) {
+      const mapped = legacyKeyCodeToCode[kc];
+      if (event.location === 2 && mapped.endsWith('Left')) return mapped.slice(0, -4) + 'Right';
+      return mapped;
+    }
+    return '';
   }
   function resolveKeyCode(event) {
     const raw = rawKeyCode(event);
     if (getHost?.()?.platform === 'windows' && event.key === 'HangulMode') return 'Lang1';
-    return raw;
+    if (raw) return raw;
+    return fallbackCodeFromEvent(event);
   }
   function matchesResolvedEntry(raw, event, entry) {
     if (!entry) return false;
@@ -604,16 +711,28 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     }
     key(down ? 'down' : 'up', wireCode, mods, event.repeat);
   }
-  const isUnclaimedFocus = (node) =>
-    !node || node === window || node === document ||
-    node === document.body || node === document.documentElement;
+  const isTextInputNode = (node) => {
+    if (!node || typeof node !== 'object') return false;
+    const tag = node.tagName;
+    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || Boolean(node.isContentEditable);
+  };
   function fallbackHardwareKey(event) {
     if (event.defaultPrevented || !hasResolvedKey(event)) return;
-    if (!isUnclaimedFocus(document.activeElement) || !isUnclaimedFocus(event.target)) return;
+    if (event.target === stage || stage.contains?.(event.target)) return;
+    if (isTextInputNode(document.activeElement) || isTextInputNode(event.target)) return;
     const conn = document.getElementById?.('connection');
     if (conn && !conn.hidden) return;
     const panel = document.getElementById?.('panel');
     if (panel?.open) return;
+    const toolbar = document.getElementById?.('toolbar');
+    if (
+      toolbar &&
+      !toolbar.classList?.contains('collapsed') &&
+      (toolbar.contains?.(document.activeElement) || toolbar.contains?.(event.target)) &&
+      (event.key === 'Tab' || event.key === 'Enter' || event.key === ' ' || event.key === 'Escape')
+    ) {
+      return;
+    }
     if (event.type === 'keydown') stage.focus?.({ preventScroll: true });
     hardwareKey(event);
   }
@@ -703,13 +822,33 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
   }
   setReliableChannelCloseHandler(() => releaseAll(false));
   // Release device state on deactivation.
+  function reclaimStageFocusOnReturn() {
+    if (capturingPaste) return;
+    const conn = document.getElementById?.('connection');
+    if (conn && !conn.hidden) return;
+    const panel = document.getElementById?.('panel');
+    if (panel?.open) return;
+    if (document.activeElement === softKeyboard || isTextInputNode(document.activeElement)) return;
+    stage.focus?.({ preventScroll: true });
+  }
   window.addEventListener('blur', () => releaseAll());
+  window.addEventListener('focus', reclaimStageFocusOnReturn);
   stage.addEventListener('blur', () => {
     if (capturingPaste) return;
+    if (document.activeElement === softKeyboard) {
+      for (const code of [...wireHeld]) emitKey('up', code, 0);
+      held.clear();
+      wireHeld.clear();
+      resolvedCodes.clear();
+      physicalToWire.clear();
+      metaChordKeys.clear();
+      return;
+    }
     releaseAll();
   });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) releaseAll();
+    else reclaimStageFocusOnReturn();
   });
   return {
     releaseAll,

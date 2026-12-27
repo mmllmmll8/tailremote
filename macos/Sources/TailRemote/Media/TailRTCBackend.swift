@@ -126,6 +126,7 @@ final class TailRTCSession {
     let encodeLock = NSLock()
     let packetizeLock = NSLock()
     let audioLock = NSLock()
+    let remoteMicOutput = RemoteMicOutput()
     let stateLock = OSAllocatedUnfairLock(initialState: SessionState())
     let statsLock = OSAllocatedUnfairLock(initialState: VideoStats())
     var isClosed = false
@@ -142,6 +143,8 @@ final class TailRTCSession {
     var lastEncodeTimestampNs: Int64 = 0
     var appliedExpectedFps: Int = 30
     var appliedSettleActive: Bool = false
+    var lastAppliedBitrateBps: Int = 0
+    var lastAppliedBurstLimitBytes: Int = 0
     var isPostStopSettle: Bool = false
     var isHEVC: Bool = false
     var profileLevel: CFString = kVTProfileLevel_H264_High_5_0
@@ -206,6 +209,13 @@ final class TailRTCSession {
             guard let userData else { return }
             let box = Unmanaged<TailRTCCallbackBox>.fromOpaque(userData).takeUnretainedValue()
             guard let session = box.session else { return }
+            if let dataPtr, len > 0 {
+                let first = dataPtr.pointee
+                if first == RemoteMicPacket.audioTag || first == RemoteMicPacket.stopTag {
+                    session.remoteMicOutput.handleRawPacket(pointer: UnsafeRawPointer(dataPtr), count: len)
+                    return
+                }
+            }
             guard session.reserveInboundDCBudget(bytes: len) else {
                 TailRTCSession.logger.warning(
                     "Dropping inbound DataChannel message (\(len) bytes): pending delivery ceiling reached"
@@ -218,9 +228,11 @@ final class TailRTCSession {
             } else {
                 payload = Data()
             }
-            Task { @MainActor in
-                defer { session.releaseInboundDCBudget(bytes: len) }
-                session.handleDataChannelMessageFromC(payload)
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    defer { session.releaseInboundDCBudget(bytes: len) }
+                    session.handleDataChannelMessageFromC(payload)
+                }
             }
         }
         cfg.max_bitrate_bps = 25_000_000
@@ -716,6 +728,7 @@ final class TailRTCSession {
         endPacerSessionIfNeeded()
         connected = false
         pendingConnectedCallback = false
+        remoteMicOutput.stop()
         disableAudioPipeline()
 
         audioLock.withLock {

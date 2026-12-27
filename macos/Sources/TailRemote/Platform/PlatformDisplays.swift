@@ -54,6 +54,7 @@ final class PlatformDisplays {
     private let file: URL
     private var monitor: TVVirtualMonitor?
     private var configuringVirtual = false
+    private var temporaryVirtual = false
     private var settings = Settings()
     var virtualDisplayIDProvider: (() -> CGDirectDisplayID?)?
     var displayModeProvider: ((CGDirectDisplayID) -> PlatformDisplayMode?)?
@@ -125,12 +126,13 @@ final class PlatformDisplays {
         }
     }
 
-    func setVirtual(width: Int, height: Int, hiDPI: Bool) async throws {
+    func setVirtual(width: Int, height: Int, hiDPI: Bool, temporary: Bool = false) async throws {
         let normalized = try Self.validatedVirtualLogicalSize(width: width, height: height, hiDPI: hiDPI)
         let spec = VirtualSpec(width: normalized.width, height: normalized.height, hiDPI: hiDPI)
         try await applyVirtual(spec)
+        temporaryVirtual = temporary
         var next = settings
-        next.virtualDisplay = spec
+        next.virtualDisplay = temporary ? nil : spec
         next.originalModes?["virtual"] = nil
         next.appliedModes?["virtual"] = nil
         try save(next)
@@ -138,6 +140,10 @@ final class PlatformDisplays {
 
     func removeVirtual() throws {
         guard !configuringVirtual else { throw PlatformError("A virtual display change is in progress.", status: 409) }
+        if let id = monitor?.displayID {
+            unmirrorFromVirtual(id)
+        }
+        temporaryVirtual = false
         var next = settings
         next.virtualDisplay = nil
         next.originalModes?["virtual"] = nil
@@ -145,6 +151,11 @@ final class PlatformDisplays {
         try save(next)
         removeVirtualHook?()
         monitor = nil
+    }
+
+    func removeTemporaryVirtual() {
+        guard temporaryVirtual, activeVirtualDisplayID != nil else { return }
+        try? removeVirtual()
     }
 
     @inline(never)
@@ -230,8 +241,44 @@ final class PlatformDisplays {
             }
         }
         if CGDisplayIsInMirrorSet(id) != 0 { try extendDisplay(id, origin: prepared.origin, bounds: prepared.bounds) }
-        restoreSavedModes(prepared.savedModes)
+        mirrorBuiltinOntoVirtual(id)
+        restoreSavedModes(prepared.savedModes.filter { CGDisplayIsInMirrorSet($0.key) == 0 })
         monitor = display
+    }
+
+    @inline(never)
+    private func mirrorBuiltinOntoVirtual(_ virtualID: CGDirectDisplayID) {
+        let builtins = onlineDisplays().filter {
+            $0 != virtualID && CGDisplayIsBuiltin($0) != 0 && CGDisplayIsOnline($0) != 0
+        }
+        guard !builtins.isEmpty else { return }
+        var config: CGDisplayConfigRef?
+        guard CGBeginDisplayConfiguration(&config) == .success else { return }
+        CGConfigureDisplayMirrorOfDisplay(config, virtualID, kCGNullDirectDisplay)
+        CGConfigureDisplayOrigin(config, virtualID, 0, 0)
+        for builtin in builtins {
+            CGConfigureDisplayMirrorOfDisplay(config, builtin, virtualID)
+        }
+        if CGCompleteDisplayConfiguration(config, .forSession) != .success {
+            CGCancelDisplayConfiguration(config)
+        }
+    }
+
+    @inline(never)
+    private func unmirrorFromVirtual(_ virtualID: CGDirectDisplayID) {
+        let mirrored = onlineDisplays().filter { $0 != virtualID && CGDisplayMirrorsDisplay($0) == virtualID }
+        guard !mirrored.isEmpty else { return }
+        var config: CGDisplayConfigRef?
+        guard CGBeginDisplayConfiguration(&config) == .success else { return }
+        for other in mirrored {
+            CGConfigureDisplayMirrorOfDisplay(config, other, kCGNullDirectDisplay)
+            if CGDisplayIsBuiltin(other) != 0 {
+                CGConfigureDisplayOrigin(config, other, 0, 0)
+            }
+        }
+        if CGCompleteDisplayConfiguration(config, .forSession) != .success {
+            CGCancelDisplayConfiguration(config)
+        }
     }
 
     private func onlineDisplays() -> [CGDirectDisplayID] {
@@ -364,6 +411,10 @@ final class PlatformDisplays {
 
     func restoreMatchedModes() async {
         restorePhysicalModes()
+        if temporaryVirtual, activeVirtualDisplayID != nil {
+            try? removeVirtual()
+            return
+        }
         guard let id = activeVirtualDisplayID, settings.originalModes?["virtual"] != nil else { return }
         try? await restoreMode(id, onlyIfUnchanged: true)
     }

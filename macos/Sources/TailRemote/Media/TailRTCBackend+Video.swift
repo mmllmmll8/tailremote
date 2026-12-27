@@ -141,16 +141,28 @@ extension TailRTCSession {
             effectiveBps = Int(Double(bps) * 0.80)
         }
         let clamped = max(300_000, effectiveBps)
-        _ = VTSessionSetProperty(
-            vtSession,
-            key: kVTCompressionPropertyKey_AverageBitRate,
-            value: NSNumber(value: clamped)
-        )
+        let burstLimitBytes: Int
         if !lowLatency {
             let windowSec = 0.5
             let burstMultiplier = isSettle ? 2.0 : 1.50
-            let bytesLimit = max(30_000, Int(Double(clamped) / 8.0 * burstMultiplier * windowSec))
-            let dataRateLimits: [NSNumber] = [NSNumber(value: bytesLimit), NSNumber(value: windowSec)]
+            burstLimitBytes = max(30_000, Int(Double(clamped) / 8.0 * burstMultiplier * windowSec))
+        } else {
+            burstLimitBytes = 0
+        }
+        let needBitrateUpdate = (clamped != lastAppliedBitrateBps)
+        let needBurstUpdate = (!lowLatency && burstLimitBytes != lastAppliedBurstLimitBytes)
+        if needBitrateUpdate {
+            lastAppliedBitrateBps = clamped
+            _ = VTSessionSetProperty(
+                vtSession,
+                key: kVTCompressionPropertyKey_AverageBitRate,
+                value: NSNumber(value: clamped)
+            )
+        }
+        if needBurstUpdate {
+            lastAppliedBurstLimitBytes = burstLimitBytes
+            let windowSec = 0.5
+            let dataRateLimits: [NSNumber] = [NSNumber(value: burstLimitBytes), NSNumber(value: windowSec)]
             _ = VTSessionSetProperty(
                 vtSession,
                 key: kVTCompressionPropertyKey_DataRateLimits,
@@ -266,6 +278,8 @@ extension TailRTCSession {
         }
 
         let initExpectedFps = max(1, targetFps)
+        let maxKeyFrameDurationSec = 4
+        let maxKeyFrameFrames = max(initExpectedFps * maxKeyFrameDurationSec, 60)
         let colorPrimaries: CFString = wideGamut
             ? kCVImageBufferColorPrimaries_P3_D65
             : kCVImageBufferColorPrimaries_ITU_R_709_2
@@ -277,12 +291,14 @@ extension TailRTCSession {
             (kVTCompressionPropertyKey_TransferFunction, kCVImageBufferTransferFunction_sRGB),
             (kVTCompressionPropertyKey_YCbCrMatrix, kCVImageBufferYCbCrMatrix_ITU_R_709_2),
             (kVTCompressionPropertyKey_ExpectedFrameRate, NSNumber(value: initExpectedFps)),
-            (kVTCompressionPropertyKey_MaxKeyFrameInterval, NSNumber(value: 7200)),
-            (kVTCompressionPropertyKey_MaxKeyFrameIntervalDuration, NSNumber(value: 240))
+            (kVTCompressionPropertyKey_MaxKeyFrameInterval, NSNumber(value: maxKeyFrameFrames)),
+            (kVTCompressionPropertyKey_MaxKeyFrameIntervalDuration, NSNumber(value: maxKeyFrameDurationSec))
         ]
         for (key, value) in coreProps {
             _ = VTSessionSetProperty(created, key: key, value: value)
         }
+        lastAppliedBitrateBps = 0
+        lastAppliedBurstLimitBytes = 0
         let (initBps, initFixed) = stateLock.withLock { ($0.targetBitrateBps, $0.fixedBenchmarkBitrateBps != nil) }
         applyBitrateProperties(created, bps: initBps, isFixed: initFixed, lowLatency: lowLatencyRateControl)
 

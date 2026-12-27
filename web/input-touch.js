@@ -418,6 +418,11 @@ export function installTouchInput({
       }
       compositionCancelled = false;
     }
+    if (event.inputType === 'deleteContentBackward' && softKeyboard.value === '') {
+      keyTap('Backspace');
+      resetField();
+      return;
+    }
     flushText();
   });
   softKeyboard.addEventListener('compositionend', () => {

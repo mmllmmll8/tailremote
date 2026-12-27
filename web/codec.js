@@ -315,6 +315,9 @@ export function createJitterBufferController(pc, isActive) {
   let videoReceiver = null;
   let targetMs = null;
   let timer = null;
+  let peakRttMs = 0;
+  let lastPacketsLost = null;
+  let holdTicks = 0;
   const apply = (ms) => {
     if (!videoReceiver || targetMs === ms) return;
     targetMs = ms;
@@ -333,18 +336,37 @@ export function createJitterBufferController(pc, isActive) {
       const report = await pc.getStats();
       if (!isActive()) return;
       let pair = null;
+      let inbound = null;
       for (const r of report.values()) {
-        if (r.type === 'candidate-pair' && (r.selected || (r.nominated && r.state === 'succeeded'))) {
+        if (!pair && r.type === 'candidate-pair' && (r.selected || (r.nominated && r.state === 'succeeded'))) {
           pair = r;
-          break;
+        } else if (!inbound && r.type === 'inbound-rtp' && (r.kind === 'video' || r.mediaType === 'video')) {
+          inbound = r;
         }
       }
       const rttMs = Number.isFinite(pair?.currentRoundTripTime) ? pair.currentRoundTripTime * 1000 : null;
-      if (rttMs !== null) {
-        if (rttMs >= 80) apply(50);
-        else if (rttMs >= 20) apply(30);
-        else if (rttMs < 3) apply(0);
-        else if (rttMs < 15) apply(null);
+      const jitterMs = Number.isFinite(inbound?.jitter) ? inbound.jitter * 1000 : 0;
+      const lost = Number.isFinite(inbound?.packetsLost) ? inbound.packetsLost : null;
+      const lostDelta = lost !== null && lastPacketsLost !== null ? Math.max(0, lost - lastPacketsLost) : 0;
+      if (lost !== null) lastPacketsLost = lost;
+      const sampleMs = Math.max(rttMs ?? 0, jitterMs * 4);
+      if (sampleMs >= peakRttMs || holdTicks <= 0) {
+        peakRttMs = sampleMs > peakRttMs ? sampleMs : peakRttMs * 0.7 + sampleMs * 0.3;
+        if (sampleMs >= 20 || lostDelta > 0) holdTicks = 6;
+      } else {
+        holdTicks--;
+      }
+      if (lostDelta > 0 || peakRttMs >= 80 || jitterMs >= 25) {
+        apply(100);
+        holdTicks = 6;
+      } else if (peakRttMs >= 25 || jitterMs >= 10) {
+        apply(50);
+      } else if (peakRttMs >= 15) {
+        apply(30);
+      } else if (rttMs !== null && peakRttMs < 3 && jitterMs < 3) {
+        apply(0);
+      } else if (rttMs !== null && peakRttMs < 15) {
+        apply(null);
       }
     } catch {}
   };
@@ -354,7 +376,7 @@ export function createJitterBufferController(pc, isActive) {
     timer = setTimeout(async () => {
       timer = null;
       await probe();
-      schedule(step === 0 ? 400 : (step === 1 ? 900 : 5000), step + 1);
+      schedule(step === 0 ? 400 : (step === 1 ? 900 : 2000), step + 1);
     }, delayMs);
   };
   return {

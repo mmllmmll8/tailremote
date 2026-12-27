@@ -16,6 +16,7 @@
     <link rel="modulepreload" href="/display-mode.js" />
     <link rel="modulepreload" href="/display-switcher.js" />
     <link rel="modulepreload" href="/i18n.js" />
+    <link rel="modulepreload" href="/mic.js" />
     <link rel="modulepreload" href="/input.js" />
     <link rel="modulepreload" href="/input-sender.js" />
     <link rel="modulepreload" href="/mobile-ui.js" />
@@ -119,12 +120,6 @@
           </svg>
         </button>
       </div>
-      <button id="dockKeyboard" class="touch-only" type="button" aria-label="Keyboard" data-i18n-aria="toolbar.keys" hidden>
-        <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <rect x="1.5" y="3.5" width="13" height="9" rx="1.5" />
-          <path d="M4.25 6.5h.5M7 6.5h.5M9.75 6.5h.5M11.75 6.5h.5M5 9.5h6" />
-        </svg>
-      </button>
       <div id="keyBar" class="touch-only" role="toolbar" aria-label="Special keys" data-i18n-aria="keys.special" hidden></div>
       <div id="connection" role="status">
         <div class="connectionCard">
@@ -210,12 +205,30 @@
           </svg>
           <span class="btnLabel" data-i18n="toolbar.sound">Sound</span>
         </button>
+        <button id="mic" aria-pressed="false" disabled aria-label="Toggle remote microphone" data-i18n-aria="toolbar.mic">
+          <svg class="icon icon-off" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="5.75" y="2" width="4.5" height="7.5" rx="2.25" />
+            <path d="M3.5 7.75a4.5 4.5 0 0 0 7.7 3.1M8 12.25V14M6 14h4M2.5 2.5l11 11" />
+          </svg>
+          <svg class="icon icon-on" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="5.75" y="2" width="4.5" height="7.5" rx="2.25" />
+            <path d="M3.5 7.75a4.5 4.5 0 0 0 9 0M8 12.25V14M6 14h4" />
+          </svg>
+          <span class="btnLabel" data-i18n="toolbar.mic">Mic</span>
+        </button>
         <button id="mouseButton" class="touch-only" aria-pressed="false" aria-label="Toggle mouse buttons" data-i18n-aria="toolbar.mouseAria">
           <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <rect x="4" y="2" width="8" height="12" rx="4" />
             <path d="M8 2v4.25" />
           </svg>
           <span class="btnLabel" data-i18n="toolbar.mouse">Mouse</span>
+        </button>
+        <button id="keyboardButton" class="touch-only" type="button" aria-pressed="false" aria-label="Keyboard" data-i18n-aria="toolbar.keys">
+          <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="1.5" y="3.5" width="13" height="9" rx="1.5" />
+            <path d="M4.25 6.5h.5M7 6.5h.5M9.75 6.5h.5M11.75 6.5h.5M5 9.5h6" />
+          </svg>
+          <span class="btnLabel" data-i18n="toolbar.keys">Keys</span>
         </button>
         <button id="updateButton" class="iconOnly" hidden aria-haspopup="dialog" aria-expanded="false" aria-label="Update host" data-i18n-aria="update.buttonAria" title="Update host" data-i18n-title="update.buttonAria">
           <svg class="icon update-idle" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">

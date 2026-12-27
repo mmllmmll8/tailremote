@@ -69,12 +69,12 @@ final class HostController {
         }
     }
 
-    func scheduleDisplayRestore() {
+    func scheduleDisplayRestore(delay customDelay: Duration? = nil) {
         let previous = restoreTask
         previous?.cancel()
         restoreTaskID &+= 1
         let id = restoreTaskID
-        let delay = displayRestoreDelay
+        let delay = customDelay ?? displayRestoreDelay
         restoreTask = Task { @MainActor [weak self] in
             defer {
                 if self?.restoreTaskID == id { self?.restoreTask = nil }
@@ -305,7 +305,8 @@ final class HostController {
             "codecs": media.supportedCodecs, "localSettings": req.local,
             "update": AppUpdater.shared.remoteStatusPayload(),
             "direct": directStatusPayload(includeToken: req.local),
-            "lan": localLANs.map(\.dictionary)
+            "lan": localLANs.map(\.dictionary),
+            "mic": RemoteMicController.shared.statusPayload()
         ]
         if !req.direct {
             let wakeable = wakeablePeersPayload(localLANs: localLANs)
@@ -613,9 +614,13 @@ final class HostController {
               let hiDPI = JSONObject.bool(v, "hiDPI") else {
             throw PlatformError("Supply width, height and hiDPI.", status: 400)
         }
+        let temporary = try JSONObject.optBool(v, "temporary") ?? false
         _ = try PlatformDisplays.validatedVirtualLogicalSize(width: width, height: height, hiDPI: hiDPI)
         try await runDisplayMutation {
-            try await displays.setVirtual(width: width, height: height, hiDPI: hiDPI)
+            try await displays.setVirtual(width: width, height: height, hiDPI: hiDPI, temporary: temporary)
+        }
+        if temporary && media.sessionCount == 0 {
+            scheduleDisplayRestore(delay: .seconds(15))
         }
         displayError = nil
         guard let id = displays.resolve("virtual"), let row = displays.row(id) else {
@@ -715,6 +720,12 @@ final class HostController {
                 response = stats
             case ("GET", "/api/drop-target"), ("POST", "/api/drop-target"):
                 response = try await handleDropTarget(req)
+            case ("GET", "/api/mic"):
+                response = RemoteMicController.shared.statusPayload()
+            case ("POST", "/api/mic"):
+                let body = try JSONObject.decode(req.body)
+                let uid = try JSONObject.optString(body, "deviceUid")
+                response = try RemoteMicController.shared.selectDevice(uid: uid)
             case ("POST", "/api/clipboard"):
                 response = try await handleClipboardPost(req)
             case ("POST", "/api/displays"):

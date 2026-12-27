@@ -458,8 +458,9 @@ final class HubViewController: NSViewController {
             btn.addSubview(stack)
             stack.pinEdges(to: btn, horizontal: 6, vertical: 2)
             btn.hoverLabel = versionLabel
-            btn.toolTip = lang.t("menu.checkUpdates")
-            btn.customAccessibilityLabel = "v\(state.appVersion), \(lang.t("menu.checkUpdates"))"
+            let footerHint = updater.updatesDisabled ? "自定义构建（已禁用更新）" : lang.t("menu.checkUpdates")
+            btn.toolTip = footerHint
+            btn.customAccessibilityLabel = "v\(state.appVersion), \(footerHint)"
             btn.onClick = { updater.checkForUpdates(manual: true) }
             next = btn
         }

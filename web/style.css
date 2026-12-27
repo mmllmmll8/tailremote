@@ -453,11 +453,14 @@ body.view-mode {
 #toolbar .disp-item:active, #toolbar .disp-more:active { transform: scale(0.96); }
 #sound .icon-on,
 #sound[aria-pressed='true'] .icon-off,
+#mic .icon-on,
+#mic[aria-pressed='true'] .icon-off,
 #full .icon-exit,
 #full[data-fullscreen='true'] .icon-enter {
   display: none;
 }
 #sound[aria-pressed='true'] .icon-on,
+#mic[aria-pressed='true'] .icon-on,
 #full[data-fullscreen='true'] .icon-exit {
   display: block;
 }
@@ -626,13 +629,19 @@ body.view-mode {
   transform: rotate(0deg);
 }
 #toolbar #pinBarButton[aria-pressed='true'],
-#toolbar #mouseButton[aria-pressed='true'] {
+#toolbar #mouseButton[aria-pressed='true'],
+#toolbar #keyboardButton[aria-pressed='true'] {
   background: rgba(59, 130, 246, 0.28);
   color: #93c5fd;
 }
 #toolbar #sound[aria-pressed='false'] {
   background: rgba(239, 68, 68, 0.18);
   color: #fca5a5;
+}
+#toolbar #mic[aria-pressed='true'] {
+  background: rgba(16, 185, 129, 0.24);
+  color: #6ee7b7;
+  box-shadow: 0 0 0 calc(var(--mic-level, 0) * 4px) rgba(16, 185, 129, 0.35);
 }
 #statsHud {
   position: absolute;
@@ -1156,99 +1165,15 @@ body.view-mode {
     box-shadow 0.2s cubic-bezier(0.22, 1, 0.36, 1),
     background-color 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 }
-#dockKeyboard {
-  position: absolute;
-  z-index: 2;
-  left: 50%;
-  bottom: calc(max(12px, env(safe-area-inset-bottom)) + 16px);
-  width: 46px;
-  height: 46px;
-  padding: 0;
-  display: grid;
-  place-items: center;
-  border-radius: 999px;
-  background: rgba(18, 18, 22, 0.44);
-  -webkit-backdrop-filter: blur(12px) saturate(140%);
-  backdrop-filter: blur(12px) saturate(140%);
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  color: rgba(244, 244, 245, 0.92);
-  box-shadow:
-    0 8px 24px rgba(0, 0, 0, 0.26),
-    inset 0 1px 0 rgba(255, 255, 255, 0.18);
-  touch-action: none;
-  user-select: none;
-  -webkit-user-select: none;
-  opacity: 1;
-  transform: translate3d(101px, 0, 0) scale(1);
-  will-change: transform, opacity;
-  transition:
-    opacity 0.18s ease,
-    transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
-}
-#dockKeyboard.dock-hidden {
-  opacity: 0;
-  transform: translate3d(101px, 18px, 0) scale(0.86);
-  pointer-events: none;
-}
-#viewer:has(#mouseDock.dragging) #dockKeyboard {
-  opacity: 0;
-  transform: translate3d(101px, 0, 0) scale(0.86);
-  pointer-events: none;
-}
-#dockKeyboard:active {
-  transform: translate3d(101px, 0, 0) scale(0.94);
-  background: rgba(59, 130, 246, 0.36);
-  border-color: rgba(96, 165, 250, 0.65);
-}
 @media (min-width: 390px) {
   #mouseDock {
     --dock-scale: 1.12;
-  }
-  #dockKeyboard {
-    transform: translate3d(112px, 0, 0) scale(1);
-  }
-  #dockKeyboard.dock-hidden {
-    transform: translate3d(112px, 18px, 0) scale(0.86);
-  }
-  #viewer:has(#mouseDock.dragging) #dockKeyboard {
-    transform: translate3d(112px, 0, 0) scale(0.86);
-  }
-  #dockKeyboard:active {
-    transform: translate3d(112px, 0, 0) scale(0.94);
   }
 }
 @media (min-width: 430px) {
   #mouseDock {
     --dock-scale: 1.16;
   }
-  #dockKeyboard {
-    transform: translate3d(116px, 0, 0) scale(1);
-  }
-  #dockKeyboard.dock-hidden {
-    transform: translate3d(116px, 18px, 0) scale(0.86);
-  }
-  #viewer:has(#mouseDock.dragging) #dockKeyboard {
-    transform: translate3d(116px, 0, 0) scale(0.86);
-  }
-  #dockKeyboard:active {
-    transform: translate3d(116px, 0, 0) scale(0.94);
-  }
-}
-#dockKeyboard.dock-solo {
-  transform: translate3d(-23px, 0, 0) scale(1);
-}
-#dockKeyboard.dock-solo.dock-hidden {
-  transform: translate3d(-23px, 18px, 0) scale(0.86);
-}
-#dockKeyboard.dock-solo:active {
-  transform: translate3d(-23px, 0, 0) scale(0.94);
-}
-#dockKeyboard[hidden] {
-  display: none;
-}
-#dockKeyboard .icon {
-  width: 20px;
-  height: 20px;
 }
 #mouseDock .mouseKey {
   min-width: 0;

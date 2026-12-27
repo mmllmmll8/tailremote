@@ -348,4 +348,19 @@ final class PlatformDisplaysTests: XCTestCase {
             XCTAssertEqual(error.status, 400)
         }
     }
+
+    @MainActor
+    func testTemporaryVirtualDisplayIsNotPersistedAndRemovesOnRestore() async throws {
+        let (displays, fake, settingsURL, dir) = try makeTempDisplays()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        try await displays.setVirtual(width: 1366, height: 992, hiDPI: true, temporary: true)
+        XCTAssertNotNil(displays.resolve("virtual"))
+        let saved = SettingsStore.readDictionary(from: settingsURL)
+        XCTAssertNil(saved["virtualDisplay"])
+
+        await displays.restoreMatchedModes()
+        XCTAssertNil(displays.resolve("virtual"))
+        XCTAssertFalse(fake.active)
+    }
 }

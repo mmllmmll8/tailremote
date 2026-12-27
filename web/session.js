@@ -133,6 +133,7 @@ export function initSession({
   onDisplayChange,
   getInput,
   getTransfer,
+  onSessionEnd,
   overlay,
 }) {
   const ov = () => overlay || getOverlay();
@@ -153,6 +154,7 @@ export function initSession({
   let foregroundWatchdog = null;
   let pauseResumeTimer = null;
   let pauseResumeAttempts = 0;
+  let lastStallReconnectAt = 0;
 
   const clearConnectOverlay = () => clearTimeout(connectOverlayTimer);
   const setSuppressAutoReconnect = (value) => { suppressAutoReconnect = value; };
@@ -224,6 +226,7 @@ export function initSession({
   function retire(session, pageExit = false) {
     if (!session) return;
     session.stopJb?.();
+    session.stopStallWatchdog?.();
     clearFirstFrameWatchdog(session, false);
     session.sendInput?.cancelPending?.();
     if (session === current) {
@@ -231,6 +234,7 @@ export function initSession({
       pauseResumeAttempts = 0;
       getInput().releaseAll();
       getTransfer?.()?.resetSession?.();
+      onSessionEnd?.();
     }
     session.pc.close();
     if (session.id) {
@@ -250,6 +254,8 @@ export function initSession({
     resetRemoteCursor();
     video.srcObject = null;
     $('sound').disabled = true;
+    const micBtn = $('mic');
+    if (micBtn) micBtn.disabled = true;
   };
 
   const retireOnPageHide = () => {
@@ -275,6 +281,8 @@ export function initSession({
       resetRemoteCursor();
       video.srcObject = null;
       $('sound').disabled = true;
+      const micBtn = $('mic');
+      if (micBtn) micBtn.disabled = true;
       ov()?.showConnection(t('conn.activeOtherTab'), true);
     };
   }
@@ -291,6 +299,8 @@ export function initSession({
     resetRemoteCursor();
     if (!hadPicture) video.srcObject = null;
     $('sound').disabled = true;
+    const micBtn = $('mic');
+    if (micBtn) micBtn.disabled = true;
     const host = getHost();
     const display = getDisplay();
     const prefs = getPrefs();
@@ -312,12 +322,21 @@ export function initSession({
       const pc = new RTCPeerConnection({ iceServers: [] });
       const channel = pc.createDataChannel('input');
       const mouseChannel = pc.createDataChannel('mouse', { ordered: false, maxRetransmits: 0 });
+      const micChannel = pc.createDataChannel('mic', { ordered: false, maxRetransmits: 0 });
       const session = {
         pc,
         sendInput: inputSender(channel, mouseChannel),
         sendRaw: (text) => {
           if (channel.readyState !== 'open') return false;
           channel.send(text);
+          return true;
+        },
+        sendMic: (bytes) => {
+          const target = micChannel.readyState === 'open'
+            ? micChannel
+            : (mouseChannel.readyState === 'open' ? mouseChannel : null);
+          if (!target) return false;
+          target.send(bytes);
           return true;
         },
         audio: prefs.audio,
@@ -330,12 +349,14 @@ export function initSession({
         if (current !== session) return;
         suppressAutoReconnect = true;
         clearAutoReconnect(true);
+        session.stopStallWatchdog?.();
         clearFirstFrameWatchdog(session, true);
         ++version;
         current = null;
         session.sendInput?.cancelPending?.();
         getInput().releaseAll();
         getTransfer?.()?.resetSession?.();
+        onSessionEnd?.();
         session.pc.close();
         video.srcObject = null;
         resetRemoteCursor();
@@ -383,11 +404,138 @@ export function initSession({
       };
       const stream = new MediaStream();
       let firstFrameReady = false;
+      let stallTimer = null;
+      let rvfcHandle = null;
+      let rvfcCount = 0;
+      let stallPrev = null;
+      let stallTicks = 0;
+      let renderStallTicks = 0;
+      let lastKfReqAt = 0;
+      const sendKeyframeThrottled = (minGapMs = 1500) => {
+        const now = Date.now();
+        if (now - lastKfReqAt < minGapMs) return false;
+        lastKfReqAt = now;
+        return Boolean(session.sendRaw('request-keyframe'));
+      };
+      const rebindVideoElement = () => {
+        if (!video.srcObject) return;
+        const activeStream = video.srcObject;
+        video.srcObject = null;
+        requestAnimationFrame(() => {
+          if (current !== session || document.visibilityState !== 'visible') return;
+          if (!video.srcObject) video.srcObject = activeStream;
+          ensureVideoPlaying();
+        });
+      };
+      const hasRvfc = typeof video.requestVideoFrameCallback === 'function';
+      const pumpRvfc = () => {
+        if (!hasRvfc || current !== session || !firstFrameReady) return;
+        rvfcHandle = video.requestVideoFrameCallback(() => {
+          rvfcHandle = null;
+          if (current !== session) return;
+          rvfcCount++;
+          pumpRvfc();
+        });
+      };
+      const stopStallWatchdog = () => {
+        if (stallTimer) {
+          clearInterval(stallTimer);
+          stallTimer = null;
+        }
+        if (rvfcHandle !== null && typeof video.cancelVideoFrameCallback === 'function') {
+          try { video.cancelVideoFrameCallback(rvfcHandle); } catch {}
+          rvfcHandle = null;
+        }
+        stallPrev = null;
+        stallTicks = 0;
+        renderStallTicks = 0;
+      };
+      session.stopStallWatchdog = stopStallWatchdog;
+      const startStallWatchdog = () => {
+        if (stallTimer || current !== session || !firstFrameReady) return;
+        if (hasRvfc && rvfcHandle === null) pumpRvfc();
+        stallTimer = setInterval(async () => {
+          if (current !== session || !firstFrameReady || pc.connectionState !== 'connected' ||
+              document.visibilityState !== 'visible' || ov()?.hostUpdating || suppressAutoReconnect) {
+            return;
+          }
+          if (video.paused && video.srcObject) ensureVideoPlaying();
+          let stats;
+          try { stats = await pc.getStats(); } catch { return; }
+          if (current !== session || !firstFrameReady || !stats ||
+              pc.connectionState !== 'connected' || document.visibilityState !== 'visible' ||
+              ov()?.hostUpdating || suppressAutoReconnect) {
+            return;
+          }
+          recordRtcStats(stats, pc);
+          let inbound = null;
+          for (const r of stats.values()) {
+            if (r.type === 'inbound-rtp' && (r.kind === 'video' || r.mediaType === 'video')) {
+              inbound = r;
+              break;
+            }
+          }
+          if (!inbound || typeof inbound.framesDecoded !== 'number') return;
+          const cur = {
+            framesDecoded: inbound.framesDecoded,
+            framesReceived: Number(inbound.framesReceived || 0),
+            packetsReceived: Number(inbound.packetsReceived || 0),
+            packetsLost: Number(inbound.packetsLost || 0),
+            freezeCount: Number(inbound.freezeCount || 0),
+            rvfcCount,
+          };
+          const prev = stallPrev;
+          stallPrev = cur;
+          if (!prev) return;
+          const dDec = cur.framesDecoded - prev.framesDecoded;
+          const dFramesRx = cur.framesReceived - prev.framesReceived;
+          const dPkts = cur.packetsReceived - prev.packetsReceived;
+          const dLost = cur.packetsLost - prev.packetsLost;
+          const dFreeze = cur.freezeCount - prev.freezeCount;
+          const dRvfc = cur.rvfcCount - prev.rvfcCount;
+          if (dFreeze > 0 || dLost >= 4) {
+            sendKeyframeThrottled(1500);
+          }
+          if (dDec === 0 && (dFramesRx > 0 || dPkts >= 5)) {
+            stallTicks++;
+            if (stallTicks === 1) {
+              sendKeyframeThrottled(1000);
+              ensureVideoPlaying();
+            } else if (stallTicks === 2) {
+              sendKeyframeThrottled(1000);
+              if (touchViewer) rebindVideoElement();
+              else ensureVideoPlaying();
+            } else if (stallTicks >= 3) {
+              const now = Date.now();
+              if (now - lastStallReconnectAt >= 15000) {
+                lastStallReconnectAt = now;
+                stallTicks = 0;
+                clearAutoReconnect(true);
+                connect();
+              }
+            }
+          } else {
+            stallTicks = 0;
+          }
+          if (hasRvfc && dDec >= 8 && dRvfc === 0) {
+            renderStallTicks++;
+            if (renderStallTicks >= 2) {
+              renderStallTicks = 0;
+              sendKeyframeThrottled(1500);
+              rebindVideoElement();
+            }
+          } else if (dRvfc > 0) {
+            renderStallTicks = 0;
+          }
+        }, 1500);
+      };
+      session.startStallWatchdog = startStallWatchdog;
       const isStreamReady = () => video.srcObject === stream && video.videoWidth > 0 && video.readyState >= 2;
       const markFirstFrameReady = () => {
         if (firstFrameReady) return;
         firstFrameReady = true;
         clearFirstFrameWatchdog(session, true);
+        startStallWatchdog();
         const acknowledge = () => session.sendRaw('video-ready');
         if (channel.readyState === 'open') acknowledge();
         else channel.addEventListener('open', acknowledge, { once: true });
@@ -549,10 +697,12 @@ export function initSession({
           if (!video.srcObject && stream.getVideoTracks().length > 0) video.srcObject = stream;
           ensureVideoPlaying();
           scheduleFirstFrameWatchdog();
+          if (firstFrameReady) startStallWatchdog();
           scheduleHide();
           jb.start();
         } else if (pc.connectionState === 'disconnected') {
           jb.stop();
+          stopStallWatchdog();
           snapshotRtcStats(pc);
           if (ov()?.hostUpdating) return;
           clearTimeout(disconnectTimer);
@@ -562,6 +712,7 @@ export function initSession({
           }, 1500);
         } else if (pc.connectionState === 'failed') {
           jb.stop();
+          stopStallWatchdog();
           snapshotRtcStats(pc);
           if (ov()?.hostUpdating) return;
           if (!scheduleAutoReconnect(t('conn.lost'))) {
@@ -696,6 +847,8 @@ export function initSession({
     ov()?.clearSlowConnect();
     $('connection').hidden = true;
     refreshSound();
+    const micBtn = $('mic');
+    if (micBtn) micBtn.disabled = false;
     if (!panel.open) stage.focus({ preventScroll: true });
     onFirstFrame();
   };
@@ -717,6 +870,7 @@ export function initSession({
       pauseResumeAttempts = 0;
       const playVideo = () => session.resumeVideo?.();
       if (event?.type === 'visibilitychange') {
+        session.stopStallWatchdog?.();
         session.sendRaw('request-keyframe');
         if (touchViewer) {
           const activeStream = video.srcObject;
@@ -731,7 +885,11 @@ export function initSession({
         }
         clearTimeout(foregroundWatchdog);
         readInboundVideoDiag(session.pc).then((before) => {
-          if (before?.framesDecoded == null || current !== session) return;
+          if (current !== session) return;
+          if (before?.framesDecoded == null) {
+            session.startStallWatchdog?.();
+            return;
+          }
           foregroundWatchdog = setTimeout(async () => {
             if (current !== session || document.visibilityState !== 'visible' || ov()?.hostUpdating || suppressAutoReconnect) return;
             const after = await readInboundVideoDiag(session.pc);
@@ -739,6 +897,8 @@ export function initSession({
             if (after?.framesDecoded != null && after.framesDecoded <= before.framesDecoded) {
               clearAutoReconnect(true);
               connect();
+            } else {
+              session.startStallWatchdog?.();
             }
           }, 1200);
         });
