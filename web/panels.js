@@ -3,6 +3,7 @@ import { copyTextToClipboard } from './clipboard-data.js';
 import { displayModeControls, getDisplayModeVersion, viewerMatchTarget, windowsDisplayModes } from './display-mode.js';
 import { t } from './i18n.js';
 import { canSwapCtrlCmd } from './input.js';
+import { VOICE_SHORTCUTS } from './mobile-ui.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -87,6 +88,10 @@ export function installPanels({
   getPrefs,
   getSwapCtrlCmd,
   setSwapCtrlCmd,
+  getVoiceFabEnabled,
+  setVoiceFabEnabled,
+  getVoiceShortcutId,
+  setVoiceShortcutId,
   getCurrent,
   save,
   streamMode,
@@ -558,6 +563,25 @@ export function installPanels({
         refreshHud();
       },
     );
+    if (touchViewer) {
+      segmentedField(
+        content,
+        t('panel.voiceFab'),
+        [
+          ['off', t('panel.off')],
+          ['on', t('panel.on')],
+        ],
+        getVoiceFabEnabled?.() !== false ? 'on' : 'off',
+        (v) => setVoiceFabEnabled?.(v === 'on'),
+      );
+      selectField(
+        content,
+        t('panel.voiceShortcut'),
+        VOICE_SHORTCUTS.map((item) => [item.id, item.label]),
+        getVoiceShortcutId?.() || 'fn',
+        (v) => setVoiceShortcutId?.(v),
+      );
+    }
     if (getHost()?.platform === 'windows') {
       const cadBtn = el('button', t('panel.sendCad'), 'panelActionBtn');
       cadBtn.type = 'button';

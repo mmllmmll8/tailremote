@@ -1,9 +1,9 @@
 # TailRemote Custom Fork — MacBook Air Agent Deployment Handoff
 
 - **Repository**: `https://github.com/mmllmmll8/tailremote.git`
-- **Release Tag**: `v2.3.1-custom.1` (based on upstream `LewisOrton/tailremote` `v2.3.1`)
+- **Release Tag**: `v2.3.1-custom.2` (based on upstream `LewisOrton/tailremote` `v2.3.1`)
 - **Target Host**: macOS 13+ MacBook Air (Apple Silicon or Intel)
-- **Primary Client**: iPad (Safari PWA / Magic Keyboard or touch) or another Mac
+- **Primary Client**: iPad (Touch-only Safari PWA with Doubao Voice Input, or Magic Keyboard / another Mac)
 
 ---
 
@@ -24,8 +24,16 @@ Compared to upstream `v2.3.1`, this version includes:
    - Capped `navigator.clipboard.read()` to 1.5s with abort support so iPadOS's system Paste callout cannot freeze the input queue for 10s.
    - Host inbound DataChannel messages dispatch via strict FIFO `DispatchQueue.main.async`.
    - Fixed soft keyboard non-cancelable Backspace and `stage.blur` composition cancellation.
-4. **Remote Microphone Support**
-   - Client-to-Mac microphone streaming (`web/mic.js` + `RemoteMicOutput.swift`) targeting virtual audio devices such as BlackHole, selectable in the Stream settings panel.
+4. **Left-Side Draggable Floating Doubao Voice Shortcut Button + Remote Microphone**
+   - Built for **touch-only iPad usage without a hardware keyboard**: a translucent floating circular button (`#voiceKeyFab`) defaults to the left edge (`left: 14px, top: 52%`), can be dragged anywhere on screen (position persisted in `localStorage`), and triggers the configured Doubao IME voice shortcut on the Mac.
+   - Supports **both** Doubao IME trigger styles automatically on one button:
+     - **Quick tap (< 180 ms)**: sends a single shortcut tap (Doubao hands-free toggle / `Option + ~`, etc.).
+     - **Press & hold (≥ 180 ms)**: holds the shortcut down while speaking (glows green) and releases on finger lift (Doubao push-to-talk `Fn` / `Right Option`).
+     - **Drag (≥ 10 px)**: smoothly repositions the button without triggering the shortcut.
+   - Configurable in the top **Stream** settings panel (persisted in `localStorage`):
+     - Toggle floating voice button On/Off (`tailremote.voiceFab`, default On for touch devices).
+     - Choose Doubao voice shortcut (`tailremote.voiceShortcut`): `Fn` (default), `Right Option (⌥)`, `Option + ~`, `Option + Space`, `Control + Space`, or `Cmd + Shift + V`.
+   - **Auto-starts Remote Microphone**: when a virtual mic (e.g. BlackHole 2ch) is present on the Mac and mic streaming isn't active yet, tapping/holding the floating voice button automatically starts streaming iPad's mic audio (`web/mic.js` → `RemoteMicOutput.swift` → BlackHole) into the Mac!
 5. **Weak-Network & Anti-Stall Tuning**
    - Adaptive jitter buffer, video stall watchdog / rebind recovery, and tighter VideoToolbox keyframe interval & bitrate update throttling.
 6. **Auto-Updater Disabled (`TailRemoteDisableUpdates = true`)**
@@ -52,10 +60,13 @@ Run these checks on the target MacBook Air before building:
 4. **Tailscale**
    - Installed, logged in, and connected (`tailscale status` works).
    - Tailnet must have **MagicDNS** and **HTTPS Certificates** enabled (required for `tailscale serve` HTTPS on port `7443`).
-5. **Optional — Virtual Mic (only if using Remote Microphone)**
+5. **Recommended — Virtual Mic & Doubao IME (for iPad Touch-Only Voice Input)**
    ```bash
    brew install blackhole-2ch
    ```
+   - After installing `blackhole-2ch` (reboot or `sudo killall coreaudiod` if it does not appear immediately), open **System Settings → Sound → Input** and select **BlackHole 2ch** as the Mac's input microphone (so Doubao IME receives the iPad's streamed microphone audio).
+   - Install **Doubao IME (`豆包输入法`)** on macOS and check its voice shortcut in Doubao IME settings (default `Fn`, or `Right Option` / `Option + ~` — if using `Fn`, set macOS **System Settings → Keyboard → Press 🌐 key to → Do Nothing** so macOS doesn't intercept `Fn`).
+   - In TailRemote's top **Stream** settings panel on iPad: confirm **Mic output** is `Auto` (or `BlackHole 2ch`) and set **Voice shortcut (`豆包语音快捷键`)** to match the exact shortcut configured in Doubao IME.
 
 ---
 
@@ -67,7 +78,7 @@ Run these checks on the target MacBook Air before building:
 
 ```bash
 mkdir -p ~/Documents
-git clone --branch v2.3.1-custom.1 --depth 1 https://github.com/mmllmmll8/tailremote.git ~/Documents/tailremote
+git clone --branch v2.3.1-custom.2 --depth 1 https://github.com/mmllmmll8/tailremote.git ~/Documents/tailremote
 ```
 
 ### 2. Optional: Run Automated Tests Before Building
@@ -138,5 +149,6 @@ Ask the user to grant these macOS permissions for `/Applications/TailRemote.app`
 - [ ] `codesign --verify --deep --strict /Applications/TailRemote.app` exits `0`.
 - [ ] `/Applications/TailRemote.app/Contents/MacOS/TailRemote status` shows `Status: Ready` and a `:7443` HTTPS URL.
 - [ ] When idle (no viewer connected), `system_profiler SPDisplaysDataType` shows only `Color LCD` at native resolution (`Mirror: Off`).
-- [ ] When iPad opens the PWA, `TailRemote Display` is created automatically at iPad's exact usable viewport (2× Retina) and mirrors `Color LCD`; bottom floating keyboard button is gone and keyboard toggle appears in the top collapsible bar.
+- [ ] When iPad opens the PWA, `TailRemote Display` is created automatically at iPad's exact usable viewport (2× Retina) and mirrors `Color LCD`; bottom floating keyboard button is gone, keyboard toggle is in the top collapsible bar, and the draggable floating voice shortcut button appears on the left edge.
+- [ ] Tapping/holding the left-side floating voice button streams iPad mic audio to BlackHole and triggers Doubao IME voice input on the Mac.
 - [ ] Closing the iPad PWA restores Mac's native `Color LCD` within ~3–5 seconds.

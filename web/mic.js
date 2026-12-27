@@ -257,6 +257,7 @@ export function installMic({ button, getCurrent, getHost, showToast, restoreStag
   refresh();
   return {
     get active() { return active; },
+    start,
     stop,
     refresh,
   };

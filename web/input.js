@@ -863,6 +863,25 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
       return frame.top + anchorY * frame.height;
     },
     keyTap,
+    pressShortcut(codes) {
+      if (!Array.isArray(codes) || !codes.length) return;
+      enqueue(() => {
+        for (const code of codes) emitKey('down', code, 0);
+      });
+    },
+    releaseShortcut(codes) {
+      if (!Array.isArray(codes) || !codes.length) return;
+      enqueue(() => {
+        for (let i = codes.length - 1; i >= 0; i--) emitKey('up', codes[i], 0);
+      });
+    },
+    tapShortcut(codes) {
+      if (!Array.isArray(codes) || !codes.length) return;
+      enqueue(() => {
+        for (const code of codes) emitKey('down', code, 0);
+        for (let i = codes.length - 1; i >= 0; i--) emitKey('up', codes[i], 0);
+      });
+    },
     keyCombo(modCode, keyCode) {
       const bit = modifierBits[modCode] || 0;
       const consumed = consumeLatched();

@@ -2,6 +2,19 @@ import { t } from './i18n.js';
 
 const $ = (id) => document.getElementById(id);
 
+export const VOICE_SHORTCUTS = [
+  { id: 'fn', label: 'Fn', short: 'Fn', codes: ['Fn'] },
+  { id: 'alt_right', label: 'Right Option (⌥)', short: '⌥R', codes: ['AltRight'] },
+  { id: 'opt_tilde', label: 'Option + ~ (⌥~)', short: '⌥~', codes: ['AltLeft', 'Backquote'] },
+  { id: 'opt_space', label: 'Option + Space', short: '⌥␣', codes: ['AltLeft', 'Space'] },
+  { id: 'ctrl_space', label: 'Control + Space', short: '⌃␣', codes: ['ControlLeft', 'Space'] },
+  { id: 'cmd_shift_v', label: 'Cmd + Shift + V', short: '⌘⇧V', codes: ['MetaLeft', 'ShiftLeft', 'KeyV'] },
+];
+
+export function resolveVoiceShortcut(id) {
+  return VOICE_SHORTCUTS.find((item) => item.id === id) || VOICE_SHORTCUTS[0];
+}
+
 function el(tag, text, css) {
   const n = document.createElement(tag);
   if (text) n.textContent = text;
@@ -13,8 +26,11 @@ export function installMobileUI({
   touchViewer,
   zoom,
   input,
+  mic,
   getHost,
   getPrefs,
+  getVoiceFabEnabled,
+  getVoiceShortcutId,
   save,
   closePanel,
   restoreStageFocus,
@@ -22,6 +38,8 @@ export function installMobileUI({
 }) {
   const mouseDock = $('mouseDock');
   const keyboardButton = $('keyboardButton');
+  const voiceKeyFab = $('voiceKeyFab');
+  const voiceKeyFabTag = $('voiceKeyFabTag');
   const mouseButton = $('mouseButton');
   const keyBar = $('keyBar');
   const softKeyboard = $('softKeyboard');
@@ -41,9 +59,147 @@ export function installMobileUI({
 
   let draggingCount = 0;
 
+  const VOICE_FAB_POS_KEY = 'tailremote.voiceFabPos';
+  let voiceFabPos = null;
+  try {
+    const raw = localStorage.getItem(VOICE_FAB_POS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Number.isFinite(parsed?.x) && Number.isFinite(parsed?.y)) {
+        voiceFabPos = { x: parsed.x, y: parsed.y };
+      }
+    }
+  } catch {}
+
+  function clampVoiceFabPos(pos) {
+    const vw = window.innerWidth || 1024;
+    const vh = window.innerHeight || 768;
+    const w = voiceKeyFab?.offsetWidth || 52;
+    const h = voiceKeyFab?.offsetHeight || 52;
+    const minX = 10;
+    const maxX = Math.max(minX, vw - w - 10);
+    const minY = 54;
+    const maxY = Math.max(minY, vh - h - 18);
+    const fallbackX = 14;
+    const fallbackY = Math.round(vh * 0.52);
+    const x = Math.min(maxX, Math.max(minX, Number.isFinite(pos?.x) ? pos.x : fallbackX));
+    const y = Math.min(maxY, Math.max(minY, Number.isFinite(pos?.y) ? pos.y : fallbackY));
+    return { x, y };
+  }
+
+  function applyVoiceFabPos(pos) {
+    if (!voiceKeyFab) return;
+    const clamped = clampVoiceFabPos(pos);
+    voiceFabPos = clamped;
+    voiceKeyFab.style.left = clamped.x + 'px';
+    voiceKeyFab.style.top = clamped.y + 'px';
+  }
+
+  function refreshVoiceFab() {
+    if (!voiceKeyFab) return;
+    const enabled = Boolean(touchViewer && (getVoiceFabEnabled ? getVoiceFabEnabled() : true));
+    voiceKeyFab.hidden = !enabled;
+    if (!enabled) return;
+    const preset = resolveVoiceShortcut(getVoiceShortcutId?.());
+    if (voiceKeyFabTag) voiceKeyFabTag.textContent = preset.short;
+    voiceKeyFab.title = preset.label;
+    applyVoiceFabPos(voiceFabPos);
+  }
+
+  if (voiceKeyFab) {
+    let fabDrag = null;
+    let tapFlashTimer = 0;
+    const maybeStartMic = () => {
+      if (!mic || mic.active) return;
+      const hostMic = getHost()?.mic;
+      if (hostMic && hostMic.available === false) return;
+      mic.start?.();
+    };
+    const endFab = (e, allowTap) => {
+      if (!fabDrag || (e && e.pointerId != null && e.pointerId !== fabDrag.id)) return;
+      const cur = fabDrag;
+      fabDrag = null;
+      if (cur.holdTimer) clearTimeout(cur.holdTimer);
+      if (e?.pointerId != null && voiceKeyFab.hasPointerCapture?.(e.pointerId)) {
+        voiceKeyFab.releasePointerCapture(e.pointerId);
+      }
+      voiceKeyFab.classList.remove('dragging', 'held');
+      if (cur.moved) {
+        try {
+          localStorage.setItem(VOICE_FAB_POS_KEY, JSON.stringify(voiceFabPos));
+        } catch {}
+        return;
+      }
+      const preset = resolveVoiceShortcut(getVoiceShortcutId?.());
+      if (cur.holding) {
+        input.releaseShortcut?.(preset.codes);
+      } else if (allowTap) {
+        maybeStartMic();
+        input.tapShortcut?.(preset.codes);
+        clearTimeout(tapFlashTimer);
+        voiceKeyFab.classList.add('held');
+        tapFlashTimer = setTimeout(() => voiceKeyFab.classList.remove('held'), 180);
+      }
+    };
+    voiceKeyFab.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (fabDrag) return;
+      try { voiceKeyFab.setPointerCapture?.(e.pointerId); } catch {}
+      const startPos = clampVoiceFabPos(voiceFabPos);
+      const drag = {
+        id: e.pointerId,
+        startX: e.clientX,
+        startY: e.clientY,
+        origX: startPos.x,
+        origY: startPos.y,
+        moved: false,
+        holding: false,
+        holdTimer: 0,
+      };
+      drag.holdTimer = setTimeout(() => {
+        if (!fabDrag || fabDrag !== drag || drag.moved) return;
+        drag.holdTimer = 0;
+        drag.holding = true;
+        voiceKeyFab.classList.add('held');
+        maybeStartMic();
+        const preset = resolveVoiceShortcut(getVoiceShortcutId?.());
+        input.pressShortcut?.(preset.codes);
+      }, 180);
+      fabDrag = drag;
+    });
+    voiceKeyFab.addEventListener('pointermove', (e) => {
+      if (!fabDrag || e.pointerId !== fabDrag.id) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (fabDrag.holding) return;
+      const dx = e.clientX - fabDrag.startX;
+      const dy = e.clientY - fabDrag.startY;
+      if (!fabDrag.moved) {
+        if (Math.hypot(dx, dy) < 10) return;
+        fabDrag.moved = true;
+        if (fabDrag.holdTimer) {
+          clearTimeout(fabDrag.holdTimer);
+          fabDrag.holdTimer = 0;
+        }
+        voiceKeyFab.classList.add('dragging');
+      }
+      applyVoiceFabPos({ x: fabDrag.origX + dx, y: fabDrag.origY + dy });
+    });
+    voiceKeyFab.addEventListener('pointerup', (e) => endFab(e, true));
+    voiceKeyFab.addEventListener('pointercancel', (e) => endFab(e, false));
+    voiceKeyFab.addEventListener('lostpointercapture', (e) => endFab(e, false));
+    if (touchViewer) {
+      window.addEventListener('resize', () => {
+        if (!voiceKeyFab.hidden) applyVoiceFabPos(voiceFabPos);
+      });
+    }
+  }
+
   function refreshTouchMode() {
     if (!touchViewer) {
       mouseDock.hidden = true;
+      if (voiceKeyFab) voiceKeyFab.hidden = true;
       return;
     }
     const prefs = getPrefs();
@@ -58,6 +214,7 @@ export function installMobileUI({
     mouseDock.hidden = false;
     keyboardButton?.setAttribute('aria-pressed', String(kbOpen));
     mouseButton.setAttribute('aria-pressed', String(mouseOn));
+    refreshVoiceFab();
     if (mouseOn) input.showCursor();
     else input.syncCursor();
   }
@@ -439,5 +596,5 @@ export function installMobileUI({
     };
   }
 
-  return { refreshTouchMode };
+  return { refreshTouchMode, refreshVoiceFab };
 }

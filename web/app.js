@@ -94,6 +94,31 @@ function startViewer() {
     } catch {}
     input?.releaseAll?.();
   };
+  let voiceFabEnabled = true;
+  let voiceShortcutId = 'fn';
+  try {
+    const savedFab = localStorage.getItem('tailremote.voiceFab');
+    if (savedFab === '0') voiceFabEnabled = false;
+    const savedShortcut = localStorage.getItem('tailremote.voiceShortcut');
+    if (savedShortcut) voiceShortcutId = savedShortcut;
+  } catch {}
+  let mobileUI = null;
+  const getVoiceFabEnabled = () => voiceFabEnabled;
+  const setVoiceFabEnabled = (enabled) => {
+    voiceFabEnabled = Boolean(enabled);
+    try {
+      localStorage.setItem('tailremote.voiceFab', voiceFabEnabled ? '1' : '0');
+    } catch {}
+    mobileUI?.refreshVoiceFab?.();
+  };
+  const getVoiceShortcutId = () => voiceShortcutId;
+  const setVoiceShortcutId = (nextId) => {
+    voiceShortcutId = nextId || 'fn';
+    try {
+      localStorage.setItem('tailremote.voiceShortcut', voiceShortcutId);
+    } catch {}
+    mobileUI?.refreshVoiceFab?.();
+  };
   const getCurrent = () => session?.current;
   const beginSelection = () => ++selectionGeneration;
   const getSelectionGeneration = () => selectionGeneration;
@@ -655,6 +680,10 @@ function startViewer() {
     getPrefs,
     getSwapCtrlCmd,
     setSwapCtrlCmd,
+    getVoiceFabEnabled,
+    setVoiceFabEnabled,
+    getVoiceShortcutId,
+    setVoiceShortcutId,
     getCurrent,
     save,
     streamMode,
@@ -690,17 +719,21 @@ function startViewer() {
     restoreStageFocus,
     getMoreLabel: () => t('toolbar.displayTitle'),
   });
-  const { refreshTouchMode } = installMobileUI({
+  mobileUI = installMobileUI({
     touchViewer,
     zoom,
     input,
+    mic,
     getHost,
     getPrefs,
+    getVoiceFabEnabled,
+    getVoiceShortcutId,
     save,
     closePanel: panels.closePanel,
     restoreStageFocus,
     collapseToolbar: collapse,
   });
+  const { refreshTouchMode } = mobileUI;
 
   window.addEventListener('popstate', load);
   window.addEventListener('pagehide', () => {

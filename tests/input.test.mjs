@@ -837,3 +837,109 @@ test('iPad Magic Keyboard empty event.code falls back to key/keyCode and reclaim
   dispatchWindow('keydown', { code: 'KeyZ', key: 'z', target: fakeInput });
   assert.equal(sent.length, 0);
 });
+
+test('floating voice shortcut button supports tap, hold, and drag without accidental trigger', async () => {
+  const listeners = new Map();
+  const classes = new Set();
+  const fab = {
+    hidden: true,
+    offsetWidth: 52,
+    offsetHeight: 52,
+    style: {},
+    classList: {
+      add: (c) => classes.add(c),
+      remove: (c) => classes.delete(c),
+      contains: (c) => classes.has(c),
+    },
+    addEventListener(type, fn) {
+      listeners.set(type, fn);
+    },
+    setPointerCapture() {},
+    hasPointerCapture: () => false,
+    releasePointerCapture() {},
+    dispatch(type, ev) {
+      listeners.get(type)?.({ preventDefault() {}, stopPropagation() {}, ...ev });
+    },
+  };
+  const fabTag = { textContent: '' };
+  const noopEl = {
+    hidden: true,
+    classList: { add() {}, remove() {}, contains: () => false },
+    style: { setProperty() {} },
+    setAttribute() {},
+    addEventListener() {},
+    querySelectorAll: () => [],
+  };
+  const byId = {
+    mouseDock: { ...noopEl },
+    mouseButton: { ...noopEl },
+    keyboardButton: { ...noopEl },
+    voiceKeyFab: fab,
+    voiceKeyFabTag: fabTag,
+    keyBar: { ...noopEl },
+    softKeyboard: { ...noopEl },
+  };
+  globalThis.window = { innerWidth: 1366, innerHeight: 992, addEventListener() {}, removeEventListener() {} };
+  globalThis.document = { getElementById: (id) => byId[id] ?? null };
+
+  const events = [];
+  let shortcutId = 'fn';
+  let micStarted = 0;
+  const ui = installMobileUI({
+    touchViewer: true,
+    zoom: {},
+    input: {
+      tapShortcut: (codes) => events.push(['tap', ...codes]),
+      pressShortcut: (codes) => events.push(['press', ...codes]),
+      releaseShortcut: (codes) => events.push(['release', ...codes]),
+      showCursor() {},
+      syncCursor() {},
+      isSoftKeyboardOpen: () => false,
+      openSoftKeyboard() {},
+      closeSoftKeyboard() {},
+    },
+    mic: {
+      active: false,
+      start() { micStarted++; },
+    },
+    getHost: () => ({ mic: { available: true } }),
+    getPrefs: () => ({ touch: 'direct' }),
+    getVoiceFabEnabled: () => true,
+    getVoiceShortcutId: () => shortcutId,
+    save() {},
+    closePanel() {},
+  });
+
+  ui.refreshTouchMode();
+  assert.equal(fab.hidden, false);
+  assert.equal(fabTag.textContent, 'Fn');
+  assert.equal(fab.style.left, '14px');
+
+  // Quick tap triggers tapShortcut and starts mic
+  fab.dispatch('pointerdown', { pointerId: 1, clientX: 30, clientY: 500 });
+  fab.dispatch('pointerup', { pointerId: 1, clientX: 32, clientY: 501 });
+  assert.deepEqual(events, [['tap', 'Fn']]);
+  assert.equal(micStarted, 1);
+
+  // Drag >= 10px moves button and never triggers shortcut
+  events.length = 0;
+  fab.dispatch('pointerdown', { pointerId: 2, clientX: 30, clientY: 500 });
+  fab.dispatch('pointermove', { pointerId: 2, clientX: 70, clientY: 420 });
+  fab.dispatch('pointerup', { pointerId: 2, clientX: 70, clientY: 420 });
+  assert.deepEqual(events, []);
+  assert.equal(fab.style.left, '54px');
+
+  // Hold >= 180ms with Option + ~ sends press on hold and release on pointerup
+  shortcutId = 'opt_tilde';
+  ui.refreshVoiceFab();
+  assert.equal(fabTag.textContent, '⌥~');
+  events.length = 0;
+  fab.dispatch('pointerdown', { pointerId: 3, clientX: 60, clientY: 420 });
+  await new Promise((r) => setTimeout(r, 220));
+  assert.deepEqual(events, [['press', 'AltLeft', 'Backquote']]);
+  fab.dispatch('pointerup', { pointerId: 3, clientX: 60, clientY: 420 });
+  assert.deepEqual(events, [
+    ['press', 'AltLeft', 'Backquote'],
+    ['release', 'AltLeft', 'Backquote'],
+  ]);
+});
