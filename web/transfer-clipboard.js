@@ -32,6 +32,8 @@ function linkAbort(parentSignal, timeoutMs = 0) {
 }
 
 export function installClipboard({
+  touchViewer = false,
+  isClipboardSyncEnabled,
   getCurrent,
   getHostName,
   showTransferToast,
@@ -39,6 +41,7 @@ export function installClipboard({
   showClipboardSurface,
   restoreStageFocus,
 }) {
+  const syncEnabled = () => (typeof isClipboardSyncEnabled === 'function' ? Boolean(isClipboardSyncEnabled()) : true);
   let lastLocalSig = null;
   let remoteOwnsClipboard = false;
   let leftSinceRemoteOwnership = false;
@@ -336,6 +339,7 @@ export function installClipboard({
   }
 
   async function syncClipboardBeforePaste(pastedPayload, { force = false, signal, keepAlive } = {}) {
+    if (!force && !syncEnabled()) return true;
     const sessKey = activeSessionKey();
     if (!sessKey || signal?.aborted) return false;
     if (typeof pastedPayload?.then === 'function') {
@@ -492,8 +496,9 @@ export function installClipboard({
   function snapshotLocalForRemoteOwnership(version) {
     remoteOwnsClipboard = true;
     leftSinceRemoteOwnership = Boolean(document.hidden || (typeof document.hasFocus === 'function' && !document.hasFocus()));
+    if (touchViewer || !syncEnabled()) return;
     localSnapshot = (async () => {
-      const local = await readLocalClipboard();
+      const local = await readLocalClipboard(undefined, 1500);
       if (version === remoteClipboardVersion && local && local.kind !== 'empty') {
         lastLocalSig = local.sig;
       }
@@ -659,6 +664,7 @@ export function installClipboard({
   }
 
   async function handleRemoteMessage(msg) {
+    if (!syncEnabled()) return;
     const sessKey = activeSessionKey();
     if (!sessKey) return;
     if (msg.type === 'clipboard-rich') {
@@ -735,6 +741,7 @@ export function installClipboard({
   }
 
   function noteRemoteClipboardAction() {
+    if (!syncEnabled()) return;
     if (!activeSessionKey()) return;
     cancelPendingClipboardWrite();
     clearActiveClipboardToast(true);

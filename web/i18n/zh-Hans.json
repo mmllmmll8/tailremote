@@ -76,6 +76,7 @@
   "voiceFab.aria": "语音输入快捷键",
   "panel.voiceFab": "左侧语音悬浮键",
   "panel.voiceShortcut": "豆包语音快捷键",
+  "panel.clipboardSync": "跨设备剪贴板",
   "toolbar.mouse": "鼠标",
   "toolbar.mouseAria": "切换鼠标按键条",
   "toolbar.keys": "键盘",

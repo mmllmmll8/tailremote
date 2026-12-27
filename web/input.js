@@ -33,7 +33,8 @@ export function canSwapCtrlCmd(hostPlatform, touchViewer = false) {
   return /Mac/i.test(plat) ? (hostPlatform === 'windows' || hostPlatform === 'linux') : hostPlatform === 'macos';
 }
 
-export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboard, send, cancelPending, mode, getHost, getSwapCtrlCmd, onBeforePaste, onRemoteClipboardAction, pasteTimeoutMs = 10000 }) {
+export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboard, send, cancelPending, mode, getHost, getSwapCtrlCmd, isClipboardSyncEnabled, onBeforePaste, onRemoteClipboardAction, pasteTimeoutMs = 10000 }) {
+  const clipboardSyncOn = () => (typeof isClipboardSyncEnabled === 'function' ? Boolean(isClipboardSyncEnabled()) : true);
   const rawTransmit = send;
   let wireButtons = 0;
   function transmit(event) {
@@ -646,7 +647,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
         metaChordKeys.add(code);
       }
     }
-    if (down && !event.repeat && onBeforePaste && code === 'KeyV' &&
+    if (down && !event.repeat && clipboardSyncOn() && onBeforePaste && code === 'KeyV' &&
         ((event.metaKey && !event.shiftKey) || event.ctrlKey) && !event.altKey) {
       const isNativePaste = isMacClient
         ? (event.metaKey && !event.ctrlKey && !event.shiftKey)
@@ -685,7 +686,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
       );
       return;
     }
-    if (down && !event.repeat && onRemoteClipboardAction &&
+    if (down && !event.repeat && clipboardSyncOn() && onRemoteClipboardAction &&
         (code === 'KeyC' || code === 'KeyX') &&
         ((event.metaKey && !event.shiftKey) || event.ctrlKey) && !event.altKey) {
       enqueue(() => onRemoteClipboardAction());
@@ -778,8 +779,8 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     clearLatched,
     consumeLatched,
     releaseLatchedCodes,
-    onBeforePaste,
-    onRemoteClipboardAction,
+    onBeforePaste: onBeforePaste ? (...args) => (clipboardSyncOn() ? onBeforePaste(...args) : true) : undefined,
+    onRemoteClipboardAction: onRemoteClipboardAction ? () => { if (clipboardSyncOn()) onRemoteClipboardAction(); } : undefined,
   });
 
   function releaseAll(emitWire = true) {
@@ -893,12 +894,12 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
         if (pressed) emitKey('up', modCode, 0);
         if (consumed.length) releaseLatchedCodes(consumed, emitKey);
       };
-      if (onBeforePaste && keyCode === 'KeyV' && (bit === 2 || bit === 8)) {
+      if (clipboardSyncOn() && onBeforePaste && keyCode === 'KeyV' && (bit === 2 || bit === 8)) {
         paste(combo, undefined, () => {
           if (consumed.length) releaseLatchedCodes(consumed, emitKey);
         });
       }
-      else if (onRemoteClipboardAction && (keyCode === 'KeyC' || keyCode === 'KeyX') && (bit === 2 || bit === 8)) {
+      else if (clipboardSyncOn() && onRemoteClipboardAction && (keyCode === 'KeyC' || keyCode === 'KeyX') && (bit === 2 || bit === 8)) {
         enqueue(() => {
           onRemoteClipboardAction();
           combo();

@@ -96,11 +96,15 @@ function startViewer() {
   };
   let voiceFabEnabled = true;
   let voiceShortcutId = 'fn';
+  let clipboardSyncEnabled = !touchViewer;
   try {
     const savedFab = localStorage.getItem('tailremote.voiceFab');
     if (savedFab === '0') voiceFabEnabled = false;
     const savedShortcut = localStorage.getItem('tailremote.voiceShortcut');
     if (savedShortcut) voiceShortcutId = savedShortcut;
+    const savedClip = localStorage.getItem('tailremote.clipboardSync');
+    if (savedClip === '0') clipboardSyncEnabled = false;
+    else if (savedClip === '1') clipboardSyncEnabled = true;
   } catch {}
   let mobileUI = null;
   const getVoiceFabEnabled = () => voiceFabEnabled;
@@ -118,6 +122,13 @@ function startViewer() {
       localStorage.setItem('tailremote.voiceShortcut', voiceShortcutId);
     } catch {}
     mobileUI?.refreshVoiceFab?.();
+  };
+  const isClipboardSyncEnabled = () => clipboardSyncEnabled;
+  const setClipboardSyncEnabled = (enabled) => {
+    clipboardSyncEnabled = Boolean(enabled);
+    try {
+      localStorage.setItem('tailremote.clipboardSync', clipboardSyncEnabled ? '1' : '0');
+    } catch {}
   };
   const getCurrent = () => session?.current;
   const beginSelection = () => ++selectionGeneration;
@@ -638,6 +649,8 @@ function startViewer() {
   transfer = installTransfer({
     stage,
     zoom,
+    touchViewer,
+    isClipboardSyncEnabled,
     getCurrent,
     getDisplay,
     getHostName: () => host?.name || 'host',
@@ -659,6 +672,7 @@ function startViewer() {
     mode: () => prefs?.touch || 'trackpad',
     getHost,
     getSwapCtrlCmd,
+    isClipboardSyncEnabled,
     send: (data) => getCurrent()?.sendInput(data) ?? false,
     cancelPending: () => getCurrent()?.sendInput.cancelPending?.(),
     onBeforePaste: transfer.syncClipboardBeforePaste,
@@ -684,6 +698,8 @@ function startViewer() {
     setVoiceFabEnabled,
     getVoiceShortcutId,
     setVoiceShortcutId,
+    isClipboardSyncEnabled,
+    setClipboardSyncEnabled,
     getCurrent,
     save,
     streamMode,

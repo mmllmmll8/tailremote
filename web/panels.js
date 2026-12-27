@@ -92,6 +92,8 @@ export function installPanels({
   setVoiceFabEnabled,
   getVoiceShortcutId,
   setVoiceShortcutId,
+  isClipboardSyncEnabled,
+  setClipboardSyncEnabled,
   getCurrent,
   save,
   streamMode,
@@ -562,6 +564,16 @@ export function installPanels({
         save();
         refreshHud();
       },
+    );
+    segmentedField(
+      content,
+      t('panel.clipboardSync'),
+      [
+        ['off', t('panel.off')],
+        ['on', t('panel.on')],
+      ],
+      isClipboardSyncEnabled?.() ? 'on' : 'off',
+      (v) => setClipboardSyncEnabled?.(v === 'on'),
     );
     if (touchViewer) {
       segmentedField(

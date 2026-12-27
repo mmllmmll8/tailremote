@@ -943,3 +943,36 @@ test('floating voice shortcut button supports tap, hold, and drag without accide
     ['release', 'AltLeft', 'Backquote'],
   ]);
 });
+
+test('disabling cross-device clipboard sync sends Cmd+C and Cmd+V immediately without clipboard hooks', () => {
+  let pasteCalls = 0;
+  let copyCalls = 0;
+  const { sent, dispatchKey } = createStageHarness({
+    isClipboardSyncEnabled: () => false,
+    onBeforePaste: () => {
+      pasteCalls++;
+      return new Promise(() => {}); // would hang if called
+    },
+    onRemoteClipboardAction: () => {
+      copyCalls++;
+    },
+  });
+
+  dispatchKey('keydown', { code: 'MetaLeft', metaKey: true });
+  dispatchKey('keydown', { code: 'KeyC', metaKey: true });
+  dispatchKey('keyup', { code: 'KeyC', metaKey: true });
+  dispatchKey('keydown', { code: 'KeyV', metaKey: true });
+  dispatchKey('keyup', { code: 'KeyV', metaKey: true });
+  dispatchKey('keyup', { code: 'MetaLeft', metaKey: false });
+
+  assert.equal(pasteCalls, 0);
+  assert.equal(copyCalls, 0);
+  assert.deepEqual(sent.map((e) => [e.action, e.code]), [
+    ['down', 'MetaLeft'],
+    ['down', 'KeyC'],
+    ['up', 'KeyC'],
+    ['down', 'KeyV'],
+    ['up', 'KeyV'],
+    ['up', 'MetaLeft'],
+  ]);
+});

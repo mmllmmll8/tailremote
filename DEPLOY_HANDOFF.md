@@ -1,7 +1,7 @@
 # TailRemote Custom Fork — MacBook Air Agent Deployment Handoff
 
 - **Repository**: `https://github.com/mmllmmll8/tailremote.git`
-- **Release Tag**: `v2.3.1-custom.2` (based on upstream `LewisOrton/tailremote` `v2.3.1`)
+- **Release Tag**: `v2.3.1-custom.3` (based on upstream `LewisOrton/tailremote` `v2.3.1`)
 - **Target Host**: macOS 13+ MacBook Air (Apple Silicon or Intel)
 - **Primary Client**: iPad (Touch-only Safari PWA with Doubao Voice Input, or Magic Keyboard / another Mac)
 
@@ -21,7 +21,7 @@ Compared to upstream `v2.3.1`, this version includes:
 3. **iPad Magic Keyboard & Input Reliability Fixes**
    - Automatically reclaims keyboard focus onto `#stage` when focus is stranded on UI buttons (toolbar/reveal bar) or when returning to the PWA from another app/lock screen.
    - Added `event.key` / `event.keyCode` fallback when iPadOS WebKit emits empty or `"Unidentified"` `event.code`.
-   - Capped `navigator.clipboard.read()` to 1.5s with abort support so iPadOS's system Paste callout cannot freeze the input queue for 10s.
+   - **Cross-Device Clipboard Sync disabled by default on iPad/touch (`tailremote.clipboardSync`)**: `Cmd+C` and `Cmd+V` pass straight through to macOS with 0 ms delay—no focus hijacking to `pasteCatcher`, no iPadOS system Paste callout, and no `"Copied on Mac"` toast popups. Can be re-enabled anytime in the top **Stream** settings panel (`跨设备剪贴板`).
    - Host inbound DataChannel messages dispatch via strict FIFO `DispatchQueue.main.async`.
    - Fixed soft keyboard non-cancelable Backspace and `stage.blur` composition cancellation.
 4. **Left-Side Draggable Floating Doubao Voice Shortcut Button + Remote Microphone**
@@ -78,7 +78,7 @@ Run these checks on the target MacBook Air before building:
 
 ```bash
 mkdir -p ~/Documents
-git clone --branch v2.3.1-custom.2 --depth 1 https://github.com/mmllmmll8/tailremote.git ~/Documents/tailremote
+git clone --branch v2.3.1-custom.3 --depth 1 https://github.com/mmllmmll8/tailremote.git ~/Documents/tailremote
 ```
 
 ### 2. Optional: Run Automated Tests Before Building

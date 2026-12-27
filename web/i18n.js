@@ -95,6 +95,7 @@ const EN_DICT = {
   "voiceFab.aria": "Voice input shortcut",
   "panel.voiceFab": "Floating voice key",
   "panel.voiceShortcut": "Voice shortcut",
+  "panel.clipboardSync": "Cross-device clipboard",
   "toolbar.mouse": "Mouse",
   "toolbar.mouseAria": "Toggle mouse buttons",
   "toolbar.keys": "Keys",

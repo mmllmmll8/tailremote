@@ -98,7 +98,7 @@ async function collectDroppedItems(entries, fallbackFiles) {
   return { items, topLevelNames };
 }
 
-export function installTransfer({ stage, zoom, getCurrent, getDisplay, getHostName, restoreStageFocus }) {
+export function installTransfer({ stage, zoom, touchViewer, isClipboardSyncEnabled, getCurrent, getDisplay, getHostName, restoreStageFocus }) {
   let toastTimer = null;
   let toastHideTimer = null;
   let stageInteractionSeq = 0;
@@ -262,6 +262,8 @@ export function installTransfer({ stage, zoom, getCurrent, getDisplay, getHostNa
   };
 
   const clipboard = installClipboard({
+    touchViewer,
+    isClipboardSyncEnabled,
     getCurrent,
     getHostName,
     showTransferToast,
