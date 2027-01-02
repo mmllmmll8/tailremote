@@ -1,7 +1,7 @@
 # TailRemote Custom Fork — MacBook Air Agent Deployment Handoff
 
 - **Repository**: `https://github.com/mmllmmll8/tailremote.git`
-- **Release Tag**: `v2.3.1-custom.3` (based on upstream `LewisOrton/tailremote` `v2.3.1`)
+- **Release Tag**: `v2.3.1-custom.4` (based on upstream `LewisOrton/tailremote` `v2.3.1`)
 - **Target Host**: macOS 13+ MacBook Air (Apple Silicon or Intel)
 - **Primary Client**: iPad (Touch-only Safari PWA with Doubao Voice Input, or Magic Keyboard / another Mac)
 
@@ -15,6 +15,7 @@ Compared to upstream `v2.3.1`, this version includes:
    - When a non-phone client (e.g. iPad) connects, the viewer reads the exact viewport resolution & Retina scale and automatically requests a **temporary** mirrored virtual display (`POST /api/displays` with `temporary: true`).
    - Built-in `Color LCD` mirrors onto `TailRemote Display` during the session (only one unified desktop, works whether the MacBook lid is open or closed).
    - ~3 seconds after the last viewer disconnects (or on app quit), the temporary virtual display is automatically removed and the MacBook Air returns to its native full-screen resolution. Temporary displays are never persisted to `settings.json`.
+   - Reserves a `28px` bottom safe-area clearance on touch devices (`body.touch-mode #stage`) so the macOS Dock sits cleanly above the iPadOS Home Indicator / bottom exit gesture zone without triggering accidental PWA exits.
 2. **Cleaner iPad Top Toolbar**
    - Removed the floating bottom circular keyboard button (`#dockKeyboard`) that overlapped the macOS Dock.
    - Moved the touch keyboard toggle (`#keyboardButton`) into the top auto-hiding `#toolbar` next to the Mouse button.
@@ -78,7 +79,7 @@ Run these checks on the target MacBook Air before building:
 
 ```bash
 mkdir -p ~/Documents
-git clone --branch v2.3.1-custom.3 --depth 1 https://github.com/mmllmmll8/tailremote.git ~/Documents/tailremote
+git clone --branch v2.3.1-custom.4 --depth 1 https://github.com/mmllmmll8/tailremote.git ~/Documents/tailremote
 ```
 
 ### 2. Optional: Run Automated Tests Before Building

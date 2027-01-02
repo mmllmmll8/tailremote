@@ -131,6 +131,9 @@ body.view-mode {
   -webkit-user-select: none;
   -webkit-touch-callout: none;
 }
+body.touch-mode #stage {
+  bottom: max(28px, env(safe-area-inset-bottom));
+}
 #stage.desktopView { display: block; }
 #stage.desktopView.actualPixels { overflow: auto; }
 #stage.desktopView::-webkit-scrollbar { width: 12px; height: 12px; }
