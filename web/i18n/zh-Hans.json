@@ -80,6 +80,7 @@
   "toolbar.mouse": "鼠标",
   "toolbar.mouseAria": "切换鼠标按键条",
   "toolbar.keys": "键盘",
+  "toolbar.reload": "刷新页面",
   "toolbar.fullscreen": "全屏",
   "toolbar.exitFullscreen": "退出全屏",
   "toolbar.fullscreenAria": "切换全屏",

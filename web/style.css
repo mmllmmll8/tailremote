@@ -468,6 +468,7 @@ body.touch-mode #stage {
   display: block;
 }
 #toolbar #pinBarButton,
+#toolbar #reloadButton,
 #toolbar #updateButton {
   width: 30px;
   padding: 0;
@@ -1838,7 +1839,7 @@ body:not(.touch-mode) .touch-only {
     display: none;
   }
   #toolbar .disp-item { padding: 0 10px; }
-  #toolbar .disp-more, #toolbar #pinBarButton, #toolbar #updateButton { width: 40px; min-width: 40px; padding: 0; }
+  #toolbar .disp-more, #toolbar #pinBarButton, #toolbar #reloadButton, #toolbar #updateButton { width: 40px; min-width: 40px; padding: 0; }
   #revealBar {
     top: max(8px, env(safe-area-inset-top));
     width: 84px;

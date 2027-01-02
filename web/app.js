@@ -428,7 +428,7 @@ function startViewer() {
     if (!isSelectionCurrent(generation)) return;
     await viewerHzReady;
     if (!isSelectionCurrent(generation)) return;
-    if (next.isVirtual && matchViewer && !phoneViewer) {
+    if (next.isVirtual && matchViewer && !phoneViewer && !host?.lidClosed) {
       const isWin = host.platform === 'windows';
       const target = viewerMatchTarget(host.platform, { virtual: true });
       const curW = isWin ? (next.pixelWidth || next.width) : next.width;
@@ -436,7 +436,10 @@ function startViewer() {
       const curHiDPI = !isWin && (next.pixelWidth || next.width) > next.width;
       if (curW !== target.width || curH !== target.height || curHiDPI !== target.hiDPI) {
         try {
-          next = await api('/api/displays/' + encodeURIComponent(next.id) + '/mode', 'POST', target);
+          next = await api('/api/displays/' + encodeURIComponent(next.id) + '/mode', 'POST', {
+            ...target,
+            autoMatch: true,
+          });
         } catch {
           // Keep current virtual mode if the host cannot apply this geometry.
         }
@@ -593,6 +596,15 @@ function startViewer() {
     reveal();
     restoreStageFocus($('revealBar'));
   };
+  const reloadBtn = $('reloadButton');
+  if (reloadBtn) {
+    reloadBtn.onclick = () => {
+      beginSelection();
+      mic?.stop(true);
+      session.retireOnPageHide();
+      location.reload();
+    };
+  }
   $('switchDirection').onclick = () => session.connect(true);
   $('keepDirection').onclick = () => overlay.showConnection(t('conn.kept'), true);
   $('reconnect').onclick = load;
@@ -744,6 +756,14 @@ function startViewer() {
     getPrefs,
     getVoiceFabEnabled,
     getVoiceShortcutId,
+    loadVoiceFabPos: () => api('/api/voice-fab').then((d) => (d && 'pos' in d ? d.pos : null)),
+    saveVoiceFabPos: (pos) => fetch('/api/voice-fab', {
+      method: 'POST',
+      cache: 'no-store',
+      keepalive: true,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pos }),
+    }).catch(() => {}),
     save,
     closePanel: panels.closePanel,
     restoreStageFocus,
@@ -752,13 +772,16 @@ function startViewer() {
   const { refreshTouchMode } = mobileUI;
 
   window.addEventListener('popstate', load);
-  window.addEventListener('pagehide', () => {
-    beginSelection();
+  window.addEventListener('pagehide', (event) => {
     mic?.stop(true);
+    if (event?.persisted) return;
+    beginSelection();
     session.retireOnPageHide();
   });
   window.addEventListener('pageshow', (event) => {
-    if (event.persisted) load();
+    if (!event.persisted) return;
+    if (display && session.current) session.recoverConnection?.({ type: 'pageshow' });
+    else load();
   });
   onLanguageChange(() => {
     if (display) {

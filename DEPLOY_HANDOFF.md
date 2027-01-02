@@ -1,7 +1,7 @@
 # TailRemote Custom Fork — MacBook Air Agent Deployment Handoff
 
 - **Repository**: `https://github.com/mmllmmll8/tailremote.git`
-- **Release Tag**: `v2.3.1-custom.4` (based on upstream `LewisOrton/tailremote` `v2.3.1`)
+- **Release Tag**: `v2.3.1-custom.5` (based on upstream `LewisOrton/tailremote` `v2.3.1`)
 - **Target Host**: macOS 13+ MacBook Air (Apple Silicon or Intel)
 - **Primary Client**: iPad (Touch-only Safari PWA with Doubao Voice Input, or Magic Keyboard / another Mac)
 
@@ -18,7 +18,7 @@ Compared to upstream `v2.3.1`, this version includes:
    - Reserves a `28px` bottom safe-area clearance on touch devices (`body.touch-mode #stage`) so the macOS Dock sits cleanly above the iPadOS Home Indicator / bottom exit gesture zone without triggering accidental PWA exits.
 2. **Cleaner iPad Top Toolbar**
    - Removed the floating bottom circular keyboard button (`#dockKeyboard`) that overlapped the macOS Dock.
-   - Moved the touch keyboard toggle (`#keyboardButton`) into the top auto-hiding `#toolbar` next to the Mouse button.
+   - Moved the touch keyboard toggle (`#keyboardButton`) into the top auto-hiding `#toolbar` next to the Mouse button, and added a one-tap **Reload (`#reloadButton`)** icon button in `#toolbar` for quick refresh in standalone iPad PWA mode.
 3. **iPad Magic Keyboard & Input Reliability Fixes**
    - Automatically reclaims keyboard focus onto `#stage` when focus is stranded on UI buttons (toolbar/reveal bar) or when returning to the PWA from another app/lock screen.
    - Added `event.key` / `event.keyCode` fallback when iPadOS WebKit emits empty or `"Unidentified"` `event.code`.
@@ -79,7 +79,7 @@ Run these checks on the target MacBook Air before building:
 
 ```bash
 mkdir -p ~/Documents
-git clone --branch v2.3.1-custom.4 --depth 1 https://github.com/mmllmmll8/tailremote.git ~/Documents/tailremote
+git clone --branch v2.3.1-custom.5 --depth 1 https://github.com/mmllmmll8/tailremote.git ~/Documents/tailremote
 ```
 
 ### 2. Optional: Run Automated Tests Before Building
